@@ -1,0 +1,2584 @@
+<!DOCTYPE html>
+<html lang="fa" dir="rtl">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
+<title>کاوشگر منظومه گارگانتوآ</title>
+<link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='8' fill='%23020308'/%3E%3Cellipse cx='16' cy='16' rx='13' ry='4' transform='rotate(-12 16 16)' fill='%23ffaa44' opacity='.85'/%3E%3Ccircle cx='16' cy='16' r='7' fill='%23000' stroke='%23ffd27f' stroke-width='1.5'/%3E%3C/svg%3E" />
+<style>
+  *, *::before, *::after {
+    box-sizing: border-box;
+    margin: 0;
+    padding: 0;
+    -webkit-tap-highlight-color: transparent;
+  }
+
+  :root {
+    --glass-bg: rgba(8, 11, 20, 0.56);
+    --glass-bg-strong: rgba(8, 11, 20, 0.78);
+    --glass-border: rgba(255, 224, 178, 0.16);
+    --glass-border-active: rgba(255, 198, 112, 0.68);
+    --text-main: #f7f3eb;
+    --text-muted: rgba(235, 226, 210, 0.72);
+    --accent: #ffb85c;
+    --accent-soft: rgba(255, 184, 92, 0.18);
+    --font-fa: "Vazirmatn", "IRANSans", "Segoe UI", Tahoma, Arial, sans-serif;
+  }
+
+  html, body {
+    width: 100%;
+    height: 100%;
+    overflow: hidden;
+    background: #020308;
+    color: var(--text-main);
+    font-family: var(--font-fa);
+    user-select: none;
+    -webkit-user-select: none;
+    position: fixed;
+    inset: 0;
+  }
+
+  #glcanvas {
+    display: block;
+    width: 100%;
+    height: 100%;
+    touch-action: none;
+    cursor: grab;
+  }
+
+  #glcanvas:active {
+    cursor: grabbing;
+  }
+
+  /* Subtle vignette to frame cinema view */
+  .vignette {
+    position: fixed;
+    inset: 0;
+    pointer-events: none;
+    background: radial-gradient(circle at center, transparent 58%, rgba(0, 0, 0, 0.45) 100%);
+    z-index: 2;
+  }
+
+  /* UI Layer */
+  .hud {
+    position: fixed;
+    inset: 0;
+    pointer-events: none;
+    z-index: 10;
+    transition: opacity 0.35s ease;
+  }
+
+  .hud.ui-hidden .top-brand,
+  .hud.ui-hidden .top-controls .hide-with-ui,
+  .hud.ui-hidden .bottom-dock,
+  .hud.ui-hidden .info-card,
+  .hud.ui-hidden .gesture-hint,
+  .hud.ui-hidden .planet-labels {
+    opacity: 0;
+    pointer-events: none;
+    transform: translateY(8px);
+  }
+
+  /* Top Bar */
+  .top-bar {
+    position: fixed;
+    top: max(12px, env(safe-area-inset-top));
+    left: 12px;
+    right: 12px;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 10px;
+    pointer-events: none;
+  }
+
+  .top-brand {
+    pointer-events: auto;
+    display: inline-flex;
+    align-items: center;
+    gap: 9px;
+    padding: 8px 14px;
+    border-radius: 999px;
+    background: var(--glass-bg);
+    border: 1px solid var(--glass-border);
+    backdrop-filter: blur(14px);
+    -webkit-backdrop-filter: blur(14px);
+    transition: opacity 0.3s ease, transform 0.3s ease;
+    min-width: 0;
+  }
+
+  .brand-dot {
+    width: 10px;
+    height: 10px;
+    border-radius: 50%;
+    background: radial-gradient(circle at 38% 38%, #040406 42%, #ffcb74 68%, #ff7b24 100%);
+    box-shadow: 0 0 10px rgba(255, 174, 66, 0.85);
+    flex-shrink: 0;
+  }
+
+  .brand-title {
+    font-size: 12px;
+    font-weight: 700;
+    letter-spacing: -0.01em;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+
+  .btn-lbl-txt {
+    display: none;
+  }
+
+  @media (min-width: 520px) {
+    .brand-title {
+      font-size: 13px;
+    }
+    .btn-lbl-txt {
+      display: inline;
+    }
+  }
+
+  .brand-sub {
+    font-size: 11px;
+    color: var(--text-muted);
+    white-space: nowrap;
+    display: none;
+  }
+
+  @media (min-width: 640px) {
+    .brand-sub {
+      display: inline;
+      padding-right: 8px;
+      border-right: 1px solid rgba(255, 255, 255, 0.16);
+    }
+  }
+
+  .top-controls {
+    pointer-events: auto;
+    display: flex;
+    align-items: center;
+    gap: 5px;
+    flex-shrink: 0;
+  }
+
+  .icon-btn {
+    height: 34px;
+    min-width: 34px;
+    padding: 0 8px;
+    border-radius: 999px;
+    background: var(--glass-bg);
+    border: 1px solid var(--glass-border);
+    color: var(--text-main);
+    font-family: inherit;
+    font-size: 12px;
+    font-weight: 600;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 5px;
+    cursor: pointer;
+    backdrop-filter: blur(14px);
+    -webkit-backdrop-filter: blur(14px);
+    transition: background 0.2s ease, border-color 0.2s ease, transform 0.15s ease, opacity 0.3s ease;
+  }
+
+  @media (min-width: 520px) {
+    .icon-btn {
+      height: 36px;
+      min-width: 36px;
+      padding: 0 10px;
+    }
+    .top-controls {
+      gap: 6px;
+    }
+  }
+
+  .icon-btn:hover {
+    background: rgba(255, 200, 128, 0.14);
+    border-color: rgba(255, 200, 128, 0.42);
+  }
+
+  .icon-btn:active {
+    transform: scale(0.95);
+  }
+
+  .icon-btn.active {
+    background: var(--accent-soft);
+    border-color: var(--glass-border-active);
+    color: #ffe2b3;
+  }
+
+  .icon-btn svg {
+    width: 15px;
+    height: 15px;
+    fill: none;
+    stroke: currentColor;
+    stroke-width: 2;
+    stroke-linecap: round;
+    stroke-linejoin: round;
+    flex-shrink: 0;
+  }
+
+  /* 3D Projected subtle labels */
+  .planet-labels {
+    position: fixed;
+    inset: 0;
+    pointer-events: none;
+    transition: opacity 0.3s ease;
+  }
+
+  .planet-tag {
+    position: absolute;
+    transform: translate(-50%, -145%);
+    font-size: 11px;
+    font-weight: 600;
+    color: rgba(250, 244, 232, 0.9);
+    background: rgba(6, 9, 17, 0.54);
+    border: 1px solid rgba(255, 255, 255, 0.16);
+    padding: 2px 8px;
+    border-radius: 999px;
+    white-space: nowrap;
+    backdrop-filter: blur(6px);
+    -webkit-backdrop-filter: blur(6px);
+    pointer-events: auto;
+    cursor: pointer;
+    transition: opacity 0.25s ease, background 0.2s ease, border-color 0.2s ease;
+    text-shadow: 0 1px 4px rgba(0, 0, 0, 0.85);
+  }
+
+  .planet-tag:hover {
+    background: rgba(255, 184, 92, 0.22);
+    border-color: rgba(255, 198, 112, 0.65);
+  }
+
+  .planet-tag.active-tag {
+    border-color: rgba(255, 198, 112, 0.85);
+    color: #ffe8c2;
+    background: rgba(18, 14, 10, 0.72);
+  }
+
+  /* Floating Planet Info Card */
+  .info-card {
+    position: fixed;
+    bottom: calc(76px + env(safe-area-inset-bottom));
+    right: 12px;
+    left: 12px;
+    max-width: 390px;
+    margin-right: 0;
+    margin-left: auto;
+    padding: 14px 16px 13px;
+    border-radius: 18px;
+    background: var(--glass-bg-strong);
+    border: 1px solid var(--glass-border);
+    backdrop-filter: blur(18px);
+    -webkit-backdrop-filter: blur(18px);
+    box-shadow: 0 16px 40px rgba(0, 0, 0, 0.55);
+    pointer-events: auto;
+    opacity: 0;
+    transform: translateY(18px) scale(0.98);
+    transition: opacity 0.35s cubic-bezier(0.22, 1, 0.36, 1), transform 0.35s cubic-bezier(0.22, 1, 0.36, 1);
+    pointer-events: none;
+  }
+
+  .info-card.visible {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+    pointer-events: auto;
+  }
+
+  .info-head {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 10px;
+    margin-bottom: 8px;
+  }
+
+  .info-title-wrap {
+    display: flex;
+    align-items: center;
+    gap: 9px;
+    min-width: 0;
+  }
+
+  .info-swatch {
+    width: 14px;
+    height: 14px;
+    border-radius: 50%;
+    flex-shrink: 0;
+    box-shadow: 0 0 12px currentColor;
+  }
+
+  .info-name {
+    font-size: 16px;
+    font-weight: 800;
+    line-height: 1.25;
+    color: #fffaf0;
+  }
+
+  .info-type-badge {
+    font-size: 11px;
+    color: #ffdfa8;
+    background: rgba(255, 184, 92, 0.14);
+    border: 1px solid rgba(255, 184, 92, 0.28);
+    padding: 2px 8px;
+    border-radius: 999px;
+    white-space: nowrap;
+  }
+
+  .info-close {
+    width: 28px;
+    height: 28px;
+    border-radius: 50%;
+    border: 1px solid rgba(255, 255, 255, 0.14);
+    background: rgba(255, 255, 255, 0.06);
+    color: var(--text-muted);
+    font-size: 16px;
+    line-height: 1;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    cursor: pointer;
+    flex-shrink: 0;
+    transition: background 0.2s, color 0.2s;
+  }
+
+  .info-close:hover {
+    background: rgba(255, 255, 255, 0.16);
+    color: #fff;
+  }
+
+  .info-desc {
+    font-size: 12.5px;
+    line-height: 1.65;
+    color: rgba(242, 236, 224, 0.86);
+    margin-bottom: 10px;
+  }
+
+  .info-stats {
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: 7px;
+  }
+
+  .stat-cell {
+    background: rgba(255, 255, 255, 0.045);
+    border: 1px solid rgba(255, 255, 255, 0.08);
+    border-radius: 11px;
+    padding: 7px 6px;
+    min-width: 0;
+    overflow: hidden;
+    text-align: center;
+  }
+
+  .stat-label {
+    font-size: 10.5px;
+    color: var(--text-muted);
+    display: block;
+    margin-bottom: 3px;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+
+  .stat-value {
+    font-size: 11.5px;
+    font-weight: 700;
+    color: #fff8eb;
+    display: block;
+    line-height: 1.3;
+    word-break: break-word;
+    overflow-wrap: anywhere;
+  }
+
+  .stat-value.ltr-val {
+    direction: ltr;
+    unicode-bidi: isolate;
+  }
+
+  .info-nav-row {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+    margin-top: 10px;
+    padding-top: 9px;
+    border-top: 1px solid rgba(255, 255, 255, 0.09);
+  }
+
+  .mini-nav-btn {
+    background: rgba(255, 255, 255, 0.06);
+    border: 1px solid rgba(255, 255, 255, 0.14);
+    color: var(--text-main);
+    font-family: inherit;
+    font-size: 11.5px;
+    font-weight: 600;
+    padding: 5px 11px;
+    border-radius: 999px;
+    cursor: pointer;
+    transition: background 0.2s, border-color 0.2s;
+  }
+
+  .mini-nav-btn:hover {
+    background: rgba(255, 184, 92, 0.18);
+    border-color: rgba(255, 198, 112, 0.55);
+  }
+
+  .info-meta-tag {
+    font-size: 11px;
+    color: var(--text-muted);
+  }
+
+  /* Gesture Hint */
+  .gesture-hint {
+    position: fixed;
+    bottom: calc(74px + env(safe-area-inset-bottom));
+    left: 50%;
+    transform: translateX(-50%);
+    padding: 6px 14px;
+    border-radius: 999px;
+    background: rgba(6, 9, 17, 0.58);
+    border: 1px solid rgba(255, 255, 255, 0.12);
+    backdrop-filter: blur(10px);
+    -webkit-backdrop-filter: blur(10px);
+    font-size: 11.5px;
+    color: rgba(244, 236, 222, 0.84);
+    white-space: nowrap;
+    pointer-events: none;
+    transition: opacity 0.6s ease, transform 0.6s ease;
+  }
+
+  .gesture-hint.fade-out {
+    opacity: 0;
+    transform: translateX(-50%) translateY(8px);
+  }
+
+  /* Bottom Navigation Dock */
+  .bottom-dock {
+    position: fixed;
+    bottom: max(12px, env(safe-area-inset-bottom));
+    left: 0;
+    right: 0;
+    display: flex;
+    justify-content: center;
+    padding: 0 10px;
+    pointer-events: none;
+    transition: opacity 0.3s ease, transform 0.3s ease;
+  }
+
+  .dock-scroll {
+    pointer-events: auto;
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    max-width: 100%;
+    overflow-x: auto;
+    padding: 6px 10px;
+    border-radius: 999px;
+    background: var(--glass-bg);
+    border: 1px solid var(--glass-border);
+    backdrop-filter: blur(16px);
+    -webkit-backdrop-filter: blur(16px);
+    box-shadow: 0 10px 34px rgba(0, 0, 0, 0.5);
+    scrollbar-width: none;
+    -webkit-overflow-scrolling: touch;
+    -webkit-mask-image: linear-gradient(to right, transparent 0, #000 14px, #000 calc(100% - 14px), transparent 100%);
+    mask-image: linear-gradient(to right, transparent 0, #000 14px, #000 calc(100% - 14px), transparent 100%);
+  }
+
+  @media (min-width: 720px) {
+    .dock-scroll {
+      padding: 6px;
+      -webkit-mask-image: none;
+      mask-image: none;
+    }
+  }
+
+  .dock-scroll::-webkit-scrollbar {
+    display: none;
+  }
+
+  .dock-btn {
+    flex-shrink: 0;
+    height: 38px;
+    padding: 0 13px;
+    border-radius: 999px;
+    border: 1px solid transparent;
+    background: transparent;
+    color: rgba(244, 238, 228, 0.85);
+    font-family: inherit;
+    font-size: 12.5px;
+    font-weight: 600;
+    display: inline-flex;
+    align-items: center;
+    gap: 7px;
+    cursor: pointer;
+    white-space: nowrap;
+    transition: background 0.22s ease, border-color 0.22s ease, color 0.22s ease, transform 0.15s ease;
+  }
+
+  .dock-btn:hover {
+    background: rgba(255, 255, 255, 0.08);
+    color: #fff;
+  }
+
+  .dock-btn:active {
+    transform: scale(0.95);
+  }
+
+  .dock-btn.active {
+    background: linear-gradient(135deg, rgba(255, 192, 102, 0.26), rgba(255, 138, 56, 0.18));
+    border-color: var(--glass-border-active);
+    color: #fff4df;
+    box-shadow: 0 0 18px rgba(255, 174, 66, 0.22);
+  }
+
+  .dock-sep {
+    width: 1px;
+    height: 22px;
+    background: rgba(255, 255, 255, 0.14);
+    flex-shrink: 0;
+    margin: 0 2px;
+  }
+
+  .orb-dot {
+    width: 10px;
+    height: 10px;
+    border-radius: 50%;
+    flex-shrink: 0;
+  }
+
+  .orb-bh {
+    background: radial-gradient(circle at center, #000 42%, #ffcb74 68%, #ff761e 100%);
+    box-shadow: 0 0 8px rgba(255, 170, 50, 0.85);
+  }
+
+  .fallback-msg {
+    position: fixed;
+    inset: 0;
+    display: none;
+    align-items: center;
+    justify-content: center;
+    padding: 24px;
+    text-align: center;
+    background: #05070e;
+    color: #f5efe6;
+    z-index: 50;
+  }
+  .fallback-box {
+    max-width: 360px;
+    padding: 24px;
+    border-radius: 16px;
+    background: rgba(20, 24, 38, 0.9);
+    border: 1px solid rgba(255, 190, 100, 0.28);
+    line-height: 1.8;
+  }
+
+  @media (min-width: 720px) {
+    .info-card {
+      bottom: calc(84px + env(safe-area-inset-bottom));
+      right: 22px;
+      left: auto;
+      width: 330px;
+    }
+    .top-bar {
+      top: 16px;
+      left: 20px;
+      right: 20px;
+    }
+  }
+</style>
+</head>
+<body>
+
+<canvas id="glcanvas"></canvas>
+<div class="vignette"></div>
+
+<div class="hud" id="hud">
+  <div class="top-bar">
+    <div class="top-brand">
+      <span class="brand-dot"></span>
+      <span class="brand-title">کاوشگر منظومه گارگانتوآ</span>
+      <span class="brand-sub">شبیه‌ساز زنده سه‌بعدی</span>
+    </div>
+
+    <div class="top-controls">
+      <button class="icon-btn hide-with-ui" id="btn-labels" title="نمایش نام سیاره‌ها">
+        <svg viewBox="0 0 24 24"><path d="M20.59 13.41l-7.17 7.17a2 2 0 0 1-2.83 0L2 12V2h10l8.59 8.59a2 2 0 0 1 0 2.82z"/><line x1="7" y1="7" x2="7.01" y2="7"/></svg>
+        <span class="btn-lbl-txt">نام</span>
+      </button>
+      <button class="icon-btn hide-with-ui" id="btn-speed" title="تغییر سرعت گردش">
+        <span id="speed-label" dir="ltr">1×</span>
+      </button>
+      <button class="icon-btn hide-with-ui" id="btn-play" title="توقف یا ادامه حرکت">
+        <svg id="icon-pause" viewBox="0 0 24 24"><rect x="6" y="4" width="4" height="16"/><rect x="14" y="4" width="4" height="16"/></svg>
+        <svg id="icon-play" viewBox="0 0 24 24" style="display:none"><polygon points="6 4 20 12 6 20 6 4"/></svg>
+      </button>
+      <button class="icon-btn" id="btn-hide-ui" title="مخفی‌سازی یا نمایش رابط کاربری">
+        <svg id="icon-eye" viewBox="0 0 24 24"><path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z"/><circle cx="12" cy="12" r="3"/></svg>
+        <svg id="icon-eye-off" viewBox="0 0 24 24" style="display:none"><path d="M17.94 17.94A10.07 10.07 0 0 1 12 20c-7 0-11-8-11-8a18.45 18.45 0 0 1 5.06-5.94"/><path d="M9.9 4.24A9.12 9.12 0 0 1 12 4c7 0 11 8 11 8a18.5 18.5 0 0 1-2.16 3.19"/><line x1="1" y1="1" x2="23" y2="23"/></svg>
+      </button>
+    </div>
+  </div>
+
+  <!-- Projected 3D labels -->
+  <div class="planet-labels" id="planet-labels"></div>
+
+  <!-- Info Card -->
+  <div class="info-card" id="info-card" role="region" aria-live="polite">
+    <div class="info-head">
+      <div class="info-title-wrap">
+        <span class="info-swatch" id="info-swatch"></span>
+        <div>
+          <div class="info-name" id="info-name">سیاره</div>
+        </div>
+        <span class="info-type-badge" id="info-type">نوع</span>
+      </div>
+      <button class="info-close" id="info-close" aria-label="بستن کارت">×</button>
+    </div>
+    <p class="info-desc" id="info-desc"></p>
+    <div class="info-stats">
+      <div class="stat-cell">
+        <span class="stat-label">فاصله از مرکز</span>
+        <span class="stat-value" id="info-dist">—</span>
+      </div>
+      <div class="stat-cell">
+        <span class="stat-label">دما</span>
+        <span class="stat-value ltr-val" id="info-temp">—</span>
+      </div>
+      <div class="stat-cell">
+        <span class="stat-label">اقمار و حلقه</span>
+        <span class="stat-value" id="info-moons">—</span>
+      </div>
+    </div>
+    <div class="info-nav-row">
+      <button class="mini-nav-btn" id="btn-prev">→ قبلی</button>
+      <span class="info-meta-tag" id="info-counter">۱ از ۵</span>
+      <button class="mini-nav-btn" id="btn-next">بعدی ←</button>
+    </div>
+  </div>
+
+  <!-- Touch Hint -->
+  <div class="gesture-hint" id="gesture-hint">
+    برای چرخش بکشید • برای زوم نیشگون بگیرید • روی سیاره بزنید
+  </div>
+
+  <!-- Bottom Pill Dock -->
+  <div class="bottom-dock">
+    <div class="dock-scroll" id="dock-scroll">
+      <button class="dock-btn active" data-target="overview">
+        <svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="3"/><ellipse cx="12" cy="12" rx="10" ry="4.5" transform="rotate(-18 12 12)"/></svg>
+        نمای کلی
+      </button>
+      <button class="dock-btn" data-target="blackhole">
+        <span class="orb-dot orb-bh"></span>
+        سیاهچاله
+      </button>
+      <span class="dock-sep"></span>
+      <!-- Planet buttons injected dynamically -->
+    </div>
+  </div>
+</div>
+
+<div class="fallback-msg" id="fallback-msg">
+  <div class="fallback-box">
+    <strong>پشتیبانی از WebGL فعال نیست</strong><br />
+    برای دیدن شبیه‌سازی سه‌بعدی سیاهچاله و سیاره‌ها، مرورگر یا برنامه خود را به‌روز کنید یا شتاب سخت‌افزاری گرافیکی را فعال نمایید.
+  </div>
+</div>
+
+<script>
+(() => {
+  'use strict';
+
+  /* =========================================================
+     1. PLANETARY & BLACK HOLE CATALOG (Persian Data)
+     ========================================================= */
+  const BLACK_HOLE_DATA = {
+    id: 'blackhole',
+    name: 'گارگانتوآ',
+    type: 'سیاهچاله چرخان',
+    swatch: '#ffaa44',
+    desc: 'قلب گرانشی منظومه با افق رویداد تاریک و دیسک برافزایشی پلاسمایی که نور سیاره‌ها و ستاره‌های پشت سر خود را خم می‌کند.',
+    dist: 'مرکز منظومه',
+    temp: '> ۱M °C',
+    moons: '۵ سیاره'
+  };
+
+  const PLANETS = [
+    {
+      id: 'azarakhsh',
+      name: 'آذرخش',
+      type: 'آتشفشانی',
+      swatch: '#ff6e30',
+      orbitRadius: 17.0,
+      orbitSpeed: 0.255,
+      orbitTiltX: 0.04,
+      orbitTiltZ: -0.05,
+      angle: 0.05,
+      radius: 1.18,
+      spinSpeed: 0.35,
+      kind: 0,
+      atmoColor: [1.0, 0.42, 0.14],
+      atmoStrength: 0.92,
+      hasClouds: false,
+      hasRing: false,
+      moons: [
+        { radius: 0.24, dist: 2.35, speed: 1.45, angle: 1.2, tilt: 0.28, color: [0.64, 0.56, 0.52] }
+      ],
+      dist: '۰.۳۸ و.ن',
+      temp: '+۸۹۰ °C',
+      moonsText: '۱ قمر',
+      desc: 'نزدیک‌ترین سیاره به افق رویداد؛ کشش گرانشی سیاهچاله پوسته بازالتی آن را شکافته و رودهای گدازه را زیر جو نارنجی آن جاری کرده است.',
+      camDist: 6.4,
+      camYawOffset: 1.02,
+      camPitch: 0.24
+    },
+    {
+      id: 'zomorrod',
+      name: 'زمرد دریا',
+      type: 'اقیانوسی',
+      swatch: '#2ea8ff',
+      orbitRadius: 23.6,
+      orbitSpeed: 0.175,
+      orbitTiltX: -0.05,
+      orbitTiltZ: 0.03,
+      angle: 2.32,
+      radius: 1.56,
+      spinSpeed: 0.28,
+      kind: 1,
+      atmoColor: [0.28, 0.72, 1.0],
+      atmoStrength: 1.08,
+      hasClouds: true,
+      cloudColor: [0.95, 0.98, 1.0],
+      cloudOpacity: 0.58,
+      cloudSpeed: 0.42,
+      hasRing: false,
+      moons: [
+        { radius: 0.34, dist: 3.15, speed: 1.02, angle: 0.4, tilt: -0.22, color: [0.78, 0.82, 0.88] }
+      ],
+      dist: '۱.۱۲ و.ن',
+      temp: '+۱۸ °C',
+      moonsText: '۱ قمر یخی',
+      desc: 'دنیایی پوشیده از اقیانوس‌های فیروزه‌ای و ابرهای چرخان که نور طلایی دیسک برافزایشی روی موج‌های آرام سطح آن می‌درخشد.',
+      camDist: 6.8,
+      camYawOffset: -1.12,
+      camPitch: 0.24
+    },
+    {
+      id: 'tandis',
+      name: 'تندیسِ زرین',
+      type: 'غول گازی',
+      swatch: '#e8b974',
+      orbitRadius: 33.2,
+      orbitSpeed: 0.112,
+      orbitTiltX: 0.06,
+      orbitTiltZ: 0.04,
+      angle: 3.35,
+      radius: 2.55,
+      spinSpeed: 0.22,
+      kind: 2,
+      atmoColor: [1.0, 0.82, 0.52],
+      atmoStrength: 0.95,
+      hasClouds: true,
+      cloudColor: [0.98, 0.9, 0.74],
+      cloudOpacity: 0.26,
+      cloudSpeed: 0.32,
+      hasRing: true,
+      ringInner: 3.25,
+      ringOuter: 5.75,
+      ringTiltX: 0.42,
+      ringTiltZ: -0.22,
+      ringColorA: [0.92, 0.82, 0.66],
+      ringColorB: [0.58, 0.49, 0.42],
+      moons: [
+        { radius: 0.38, dist: 6.95, speed: 0.68, angle: 2.1, tilt: 0.15, color: [0.9, 0.78, 0.48] },
+        { radius: 0.25, dist: 8.15, speed: 0.44, angle: 5.0, tilt: -0.26, color: [0.72, 0.74, 0.78] }
+      ],
+      dist: '۲.۴۵ و.ن',
+      temp: '-۱۳۵ °C',
+      moonsText: '۲ قمر و حلقه',
+      desc: 'بزرگ‌ترین سیاره منظومه با طوفان‌های کمربندی طلایی و حلقه‌های یخی-سنگی باشکوه که سایه خود سیاره روی آن‌ها می‌افتد.',
+      camDist: 11.4,
+      camYawOffset: 1.18,
+      camPitch: 0.34
+    },
+    {
+      id: 'bolour',
+      name: 'بلورِ یخ',
+      type: 'یخی',
+      swatch: '#7ce7ff',
+      orbitRadius: 43.2,
+      orbitSpeed: 0.075,
+      orbitTiltX: -0.07,
+      orbitTiltZ: -0.02,
+      angle: 5.42,
+      radius: 1.48,
+      spinSpeed: 0.24,
+      kind: 3,
+      atmoColor: [0.46, 0.92, 1.0],
+      atmoStrength: 1.04,
+      hasClouds: true,
+      cloudColor: [0.85, 0.97, 1.0],
+      cloudOpacity: 0.34,
+      cloudSpeed: 0.26,
+      hasRing: true,
+      ringInner: 2.08,
+      ringOuter: 2.95,
+      ringTiltX: -0.35,
+      ringTiltZ: 0.28,
+      ringColorA: [0.68, 0.92, 1.0],
+      ringColorB: [0.36, 0.58, 0.76],
+      moons: [
+        { radius: 0.29, dist: 3.85, speed: 0.85, angle: 0.9, tilt: 0.22, color: [0.82, 0.9, 0.98] }
+      ],
+      dist: '۳.۷۰ و.ن',
+      temp: '-۲۱۴ °C',
+      moonsText: '۱ قمر و حلقه',
+      desc: 'سطحی از بلورهای یخی ترک‌خورده با شفق‌های فیروزه‌ای در قطب‌ها و مه‌ابرهای سرد که در مداری دور گرد سیاهچاله می‌چرخد.',
+      camDist: 6.8,
+      camYawOffset: -1.15,
+      camPitch: 0.27
+    },
+    {
+      id: 'shafagh',
+      name: 'شفقِ دوردست',
+      type: 'ابرزمین',
+      swatch: '#d99173',
+      orbitRadius: 52.8,
+      orbitSpeed: 0.052,
+      orbitTiltX: 0.09,
+      orbitTiltZ: -0.06,
+      angle: 1.48,
+      radius: 1.82,
+      spinSpeed: 0.19,
+      kind: 4,
+      atmoColor: [0.86, 0.64, 0.52],
+      atmoStrength: 0.90,
+      hasClouds: true,
+      cloudColor: [0.95, 0.85, 0.78],
+      cloudOpacity: 0.34,
+      cloudSpeed: 0.21,
+      hasRing: false,
+      moons: [
+        { radius: 0.31, dist: 3.65, speed: 0.76, angle: 3.4, tilt: 0.32, color: [0.76, 0.7, 0.64] },
+        { radius: 0.2, dist: 4.85, speed: 0.48, angle: 1.1, tilt: -0.35, color: [0.64, 0.76, 0.78] }
+      ],
+      dist: '۵.۱۸ و.ن',
+      temp: '-۱۸۲ °C',
+      moonsText: '۲ قمر',
+      desc: 'دورترین مرز منظومه با دره‌های مسی‌رنگ و ابرهای نازک؛ از کنار این سیاره می‌توان سیاهچاله را مثل خورشیدی تاریک در قلب مدارها دید.',
+      camDist: 7.4,
+      camYawOffset: 1.22,
+      camPitch: 0.22
+    }
+  ];
+
+  /* =========================================================
+     2. WEBGL SETUP & MINIMAL MATH UTILITIES
+     ========================================================= */
+  const canvas = document.getElementById('glcanvas');
+  const gl = canvas.getContext('webgl', {
+    antialias: true,
+    alpha: false,
+    depth: true,
+    powerPreference: 'high-performance'
+  }) || canvas.getContext('experimental-webgl', {
+    antialias: true,
+    alpha: false,
+    depth: true
+  });
+
+  if (!gl) {
+    document.getElementById('fallback-msg').style.display = 'flex';
+    return;
+  }
+
+  // Vector & Matrix helpers (column-major Float32Array)
+  const v3 = {
+    sub: (a, b) => [a[0] - b[0], a[1] - b[1], a[2] - b[2]],
+    add: (a, b) => [a[0] + b[0], a[1] + b[1], a[2] + b[2]],
+    scale: (a, s) => [a[0] * s, a[1] * s, a[2] * s],
+    dot: (a, b) => a[0] * b[0] + a[1] * b[1] + a[2] * b[2],
+    cross: (a, b) => [
+      a[1] * b[2] - a[2] * b[1],
+      a[2] * b[0] - a[0] * b[2],
+      a[0] * b[1] - a[1] * b[0]
+    ],
+    len: (a) => Math.hypot(a[0], a[1], a[2]),
+    norm: (a) => {
+      const l = Math.hypot(a[0], a[1], a[2]) || 1;
+      return [a[0] / l, a[1] / l, a[2] / l];
+    },
+    lerp: (a, b, t) => [
+      a[0] + (b[0] - a[0]) * t,
+      a[1] + (b[1] - a[1]) * t,
+      a[2] + (b[2] - a[2]) * t
+    ]
+  };
+
+  function mat4Perspective(fovRad, aspect, near, far) {
+    const f = 1.0 / Math.tan(fovRad * 0.5);
+    const nf = 1.0 / (near - far);
+    return new Float32Array([
+      f / aspect, 0, 0, 0,
+      0, f, 0, 0,
+      0, 0, (far + near) * nf, -1,
+      0, 0, 2 * far * near * nf, 0
+    ]);
+  }
+
+  function mat4LookAt(eye, target, up) {
+    const z = v3.norm(v3.sub(eye, target));
+    const x = v3.norm(v3.cross(up, z));
+    const y = v3.cross(z, x);
+    return new Float32Array([
+      x[0], y[0], z[0], 0,
+      x[1], y[1], z[1], 0,
+      x[2], y[2], z[2], 0,
+      -v3.dot(x, eye), -v3.dot(y, eye), -v3.dot(z, eye), 1
+    ]);
+  }
+
+  function mat4Mul(a, b) {
+    const o = new Float32Array(16);
+    for (let c = 0; c < 4; c++) {
+      for (let r = 0; r < 4; r++) {
+        o[c * 4 + r] =
+          a[0 * 4 + r] * b[c * 4 + 0] +
+          a[1 * 4 + r] * b[c * 4 + 1] +
+          a[2 * 4 + r] * b[c * 4 + 2] +
+          a[3 * 4 + r] * b[c * 4 + 3];
+      }
+    }
+    return o;
+  }
+
+  function mat4Model(pos, rotX, rotY, rotZ, scale) {
+    const cx = Math.cos(rotX), sx = Math.sin(rotX);
+    const cy = Math.cos(rotY), sy = Math.sin(rotY);
+    const cz = Math.cos(rotZ), sz = Math.sin(rotZ);
+    // R = Rz * Rx * Ry
+    const r00 = cz * cy - sz * sx * sy;
+    const r01 = -sz * cx;
+    const r02 = cz * sy + sz * sx * cy;
+    const r10 = sz * cy + cz * sx * sy;
+    const r11 = cz * cx;
+    const r12 = sz * sy - cz * sx * cy;
+    const r20 = -cx * sy;
+    const r21 = sx;
+    const r22 = cx * cy;
+
+    return new Float32Array([
+      r00 * scale, r10 * scale, r20 * scale, 0,
+      r01 * scale, r11 * scale, r21 * scale, 0,
+      r02 * scale, r12 * scale, r22 * scale, 0,
+      pos[0], pos[1], pos[2], 1
+    ]);
+  }
+
+  function projectToScreen(point, vpMatrix, width, height) {
+    const x = vpMatrix[0] * point[0] + vpMatrix[4] * point[1] + vpMatrix[8] * point[2] + vpMatrix[12];
+    const y = vpMatrix[1] * point[0] + vpMatrix[5] * point[1] + vpMatrix[9] * point[2] + vpMatrix[13];
+    const z = vpMatrix[2] * point[0] + vpMatrix[6] * point[1] + vpMatrix[10] * point[2] + vpMatrix[14];
+    const w = vpMatrix[3] * point[0] + vpMatrix[7] * point[1] + vpMatrix[11] * point[2] + vpMatrix[15];
+    if (w <= 0.05) return null;
+    const nx = x / w, ny = y / w, nz = z / w;
+    if (nz < -1 || nz > 1) return null;
+    return {
+      x: (nx * 0.5 + 0.5) * width,
+      y: (-ny * 0.5 + 0.5) * height,
+      w
+    };
+  }
+
+  function compileShader(type, src) {
+    const sh = gl.createShader(type);
+    gl.shaderSource(sh, src);
+    gl.compileShader(sh);
+    if (!gl.getShaderParameter(sh, gl.COMPILE_STATUS)) {
+      console.error('Shader compile error:', gl.getShaderInfoLog(sh));
+      return null;
+    }
+    return sh;
+  }
+
+  function createProgram(vsSrc, fsSrc) {
+    const vs = compileShader(gl.VERTEX_SHADER, vsSrc);
+    const fs = compileShader(gl.FRAGMENT_SHADER, fsSrc);
+    if (!vs || !fs) return null;
+    const prog = gl.createProgram();
+    gl.attachShader(prog, vs);
+    gl.attachShader(prog, fs);
+    gl.linkProgram(prog);
+    if (!gl.getProgramParameter(prog, gl.LINK_STATUS)) {
+      console.error('Program link error:', gl.getProgramInfoLog(prog));
+      return null;
+    }
+    return prog;
+  }
+
+  function getUniforms(prog, names) {
+    const u = {};
+    for (const n of names) u[n] = gl.getUniformLocation(prog, n);
+    return u;
+  }
+
+  /* =========================================================
+     3. GLSL SHADERS
+     ========================================================= */
+  const PREC = `
+    #ifdef GL_FRAGMENT_PRECISION_HIGH
+      precision highp float;
+    #else
+      precision mediump float;
+    #endif
+  `;
+
+  // Shared Fullscreen Quad Vertex Shader
+  const QUAD_VS = `
+    attribute vec2 aPos;
+    varying vec2 vUv;
+    void main() {
+      vUv = aPos * 0.5 + 0.5;
+      gl_Position = vec4(aPos, 0.0, 1.0);
+    }
+  `;
+
+  // Layer 0: Deep Cosmic Starfield + Subtle Nebula
+  const SKY_FS = `${PREC}
+    varying vec2 vUv;
+    uniform vec3 uCamRight;
+    uniform vec3 uCamUp;
+    uniform vec3 uCamFwd;
+    uniform float uTanHalfFov;
+    uniform float uAspect;
+    uniform float uTime;
+
+    float hash31(vec3 p) {
+      p = fract(p * 0.1031);
+      p += dot(p, p.yzx + 33.33);
+      return fract((p.x + p.y) * p.z);
+    }
+
+    vec3 hash33(vec3 p) {
+      p = fract(p * vec3(443.8975, 397.2973, 491.1871));
+      p += dot(p.zxy, p.yxz + 19.19);
+      return fract(vec3(p.x * p.y, p.y * p.z, p.z * p.x));
+    }
+
+    float noise3(vec3 p) {
+      vec3 i = floor(p);
+      vec3 f = fract(p);
+      f = f * f * (3.0 - 2.0 * f);
+      float n000 = hash31(i + vec3(0.0,0.0,0.0));
+      float n100 = hash31(i + vec3(1.0,0.0,0.0));
+      float n010 = hash31(i + vec3(0.0,1.0,0.0));
+      float n110 = hash31(i + vec3(1.0,1.0,0.0));
+      float n001 = hash31(i + vec3(0.0,0.0,1.0));
+      float n101 = hash31(i + vec3(1.0,0.0,1.0));
+      float n011 = hash31(i + vec3(0.0,1.0,1.0));
+      float n111 = hash31(i + vec3(1.0,1.0,1.0));
+      return mix(
+        mix(mix(n000, n100, f.x), mix(n010, n110, f.x), f.y),
+        mix(mix(n001, n101, f.x), mix(n011, n111, f.x), f.y),
+        f.z
+      );
+    }
+
+    float fbm(vec3 p) {
+      float v = 0.0;
+      float a = 0.5;
+      for (int i = 0; i < 4; i++) {
+        v += a * noise3(p);
+        p = p * 2.07 + vec3(1.7, -2.3, 0.9);
+        a *= 0.5;
+      }
+      return v;
+    }
+
+    vec3 starLayer(vec3 dir, float scale, float density, float size, float time) {
+      vec3 p = dir * scale;
+      vec3 cell = floor(p);
+      vec3 local = fract(p) - 0.5;
+      vec3 rnd = hash33(cell);
+      if (rnd.x > density) return vec3(0.0);
+      vec3 offset = (rnd - 0.5) * 0.65;
+      float d = length(local - offset);
+      float bright = smoothstep(size, 0.0, d);
+      bright = bright * bright * (0.45 + 0.55 * rnd.y);
+      float twinkle = 0.84 + 0.16 * sin(time * (1.2 + rnd.z * 3.0) + rnd.x * 62.0);
+      // Blackbody-ish star colors: cool blue-white, warm cream, subtle amber
+      vec3 col = mix(vec3(0.68, 0.82, 1.0), vec3(1.0, 0.91, 0.78), rnd.z);
+      col = mix(col, vec3(1.0, 0.74, 0.52), step(0.84, rnd.y));
+      return col * bright * twinkle;
+    }
+
+    void main() {
+      vec2 ndc = vUv * 2.0 - 1.0;
+      vec3 dir = normalize(
+        uCamFwd +
+        uCamRight * (ndc.x * uAspect * uTanHalfFov) +
+        uCamUp * (ndc.y * uTanHalfFov)
+      );
+
+      // Deep space base gradient
+      vec3 col = vec3(0.008, 0.011, 0.022);
+
+      // Subtle Galactic band tilted across sky
+      vec3 gDir = normalize(vec3(dir.x, dir.y * 0.88 - dir.z * 0.48, dir.y * 0.48 + dir.z * 0.88));
+      float band = exp(-abs(gDir.y) * 4.2);
+      float neb1 = fbm(gDir * 3.1 + vec3(0.0, 1.4, 2.0));
+      float neb2 = fbm(gDir * 6.5 - vec3(3.1, 0.6, 1.2));
+      float dust = smoothstep(0.36, 0.74, neb2);
+
+      vec3 slateBlue = vec3(0.04, 0.09, 0.17);
+      vec3 warmDust = vec3(0.16, 0.10, 0.055);
+      vec3 tealMist = vec3(0.025, 0.10, 0.13);
+
+      col += band * (mix(slateBlue, warmDust, neb1 * 0.72) * (0.45 + 0.9 * neb1));
+      col += (1.0 - band) * tealMist * smoothstep(0.45, 0.88, neb1) * 0.55;
+      col *= (1.0 - dust * band * 0.52);
+
+      // Multi-scale crisp stars
+      col += starLayer(dir, 58.0, 0.24, 0.16, uTime) * 1.1;
+      col += starLayer(dir, 108.0, 0.28, 0.18, uTime) * 0.85;
+      col += starLayer(dir, 185.0, 0.34, 0.22, uTime) * 0.48;
+
+      gl_FragColor = vec4(col, 1.0);
+    }
+  `;
+
+  // Layer 2: Raymarched Gargantua Black Hole + Accretion Disk + Gravitational Lensing
+  const BH_FS = `${PREC}
+    varying vec2 vUv;
+    uniform vec3 uCamPos;
+    uniform vec3 uCamRight;
+    uniform vec3 uCamUp;
+    uniform vec3 uCamFwd;
+    uniform float uTanHalfFov;
+    uniform float uAspect;
+    uniform float uTime;
+
+    float hash21(vec2 p) {
+      p = fract(p * vec2(234.34, 435.345));
+      p += dot(p, p + 34.23);
+      return fract(p.x * p.y);
+    }
+
+    float noise2(vec2 p) {
+      vec2 i = floor(p);
+      vec2 f = fract(p);
+      f = f * f * (3.0 - 2.0 * f);
+      float a = hash21(i);
+      float b = hash21(i + vec2(1.0, 0.0));
+      float c = hash21(i + vec2(0.0, 1.0));
+      float d = hash21(i + vec2(1.0, 1.0));
+      return mix(mix(a, b, f.x), mix(c, d, f.x), f.y);
+    }
+
+    float fbm2(vec2 p) {
+      float v = 0.0;
+      float a = 0.5;
+      mat2 rot = mat2(0.8, 0.6, -0.6, 0.8);
+      for (int i = 0; i < 4; i++) {
+        v += a * noise2(p);
+        p = rot * p * 2.08 + vec2(3.1, 1.7);
+        a *= 0.5;
+      }
+      return v;
+    }
+
+    // Tilt accretion disk slightly for iconic Gargantua silhouette
+    vec3 toDisk(vec3 p) {
+      float cx = 0.974, sx = 0.225; // ~13 deg X tilt
+      float cz = 0.990, sz = -0.139; // ~-8 deg Z tilt
+      vec3 a = vec3(p.x, p.y * cx - p.z * sx, p.y * sx + p.z * cx);
+      return vec3(a.x * cz - a.y * sz, a.x * sz + a.y * cz, a.z);
+    }
+
+    vec4 sampleDisk(vec3 hit, vec3 rayDirDisk) {
+      float r = length(hit.xz);
+      float innerR = 3.65;
+      float outerR = 13.0;
+      if (r < innerR || r > outerR) return vec4(0.0);
+
+      float t = (r - innerR) / (outerR - innerR);
+      float angle = atan(hit.z, hit.x);
+
+      // Keplerian differential shear: inner orbits whip much faster
+      float shear = uTime * (1.25 / (0.35 + t * 2.1));
+      float spiral = angle + shear - r * 0.68;
+
+      // Multi-band concentric plasma streaks (branch-cut-free polar coordinates!)
+      float ca = cos(angle), sa = sin(angle);
+      float cSp = cos(spiral), sSp = sin(spiral);
+      float rings = 0.52 + 0.48 * sin(r * 4.6 - uTime * 0.85 + noise2(vec2(ca * 1.4 + r * 0.35, sa * 1.4 + r * 0.35)) * 2.8);
+      float n1 = fbm2(vec2(cSp * 2.4 + r * 0.36, sSp * 2.4 - r * 0.36));
+      float n2 = fbm2(vec2(cSp * 4.2 - uTime * 0.08, sSp * 4.2 + r * 0.72));
+      float plasma = clamp(mix(n1, n2, 0.52) * 1.38 * (0.62 + 0.58 * rings), 0.0, 1.0);
+
+      // Soft inner/outer radial envelope
+      float edgeIn = smoothstep(0.0, 0.11, t);
+      float edgeOut = 1.0 - smoothstep(0.45, 1.0, t);
+      float radialFade = edgeIn * edgeOut;
+
+      // Fine hot ring right near ISCO
+      float innerHot = exp(-t * 7.8);
+
+      // Rich temperature ramp: cream-gold -> molten gold -> deep amber -> dark ember
+      vec3 cHot = vec3(1.0, 0.94, 0.78);
+      vec3 cGold = vec3(1.0, 0.68, 0.24);
+      vec3 cAmber = vec3(0.92, 0.34, 0.08);
+      vec3 cEmber = vec3(0.32, 0.06, 0.02);
+
+      vec3 baseCol = mix(cHot, cGold, smoothstep(0.0, 0.28, t));
+      baseCol = mix(baseCol, cAmber, smoothstep(0.24, 0.62, t));
+      baseCol = mix(baseCol, cEmber, smoothstep(0.56, 1.0, t));
+
+      // Subtle relativistic Doppler beaming (avoid clipping bright side to flat white)
+      vec3 tang = normalize(vec3(-hit.z, 0.0, hit.x));
+      float doppler = dot(tang, -normalize(rayDirDisk));
+      float beam = pow(clamp(1.0 + 0.34 * doppler, 0.48, 1.38), 1.35);
+
+      baseCol = mix(baseCol * vec3(1.04, 0.76, 0.58), mix(baseCol, vec3(1.0, 0.95, 0.85), 0.18), smoothstep(-0.6, 0.8, doppler));
+
+      float alpha = clamp((plasma * 0.86 + innerHot * 0.72) * radialFade, 0.0, 0.95);
+      vec3 rgb = baseCol * (0.34 + 1.05 * plasma + innerHot * 0.85) * beam * radialFade;
+      return vec4(rgb, alpha);
+    }
+
+    vec3 acesFilm(vec3 x) {
+      return clamp((x * (2.51 * x + 0.03)) / (x * (2.43 * x + 0.59) + 0.14), 0.0, 1.0);
+    }
+
+    vec3 geodesicAccel(vec3 pos, vec3 dir, float rs) {
+      vec3 L = cross(pos, dir);
+      float L2 = dot(L, L);
+      float r2 = dot(pos, pos);
+      float r = sqrt(r2);
+      float invR5 = 1.0 / (r2 * r2 * r + 0.0005);
+      return -1.5 * rs * L2 * pos * invR5;
+    }
+
+    void main() {
+      vec2 ndc = vUv * 2.0 - 1.0;
+      vec3 initDir = normalize(
+        uCamFwd +
+        uCamRight * (ndc.x * uAspect * uTanHalfFov) +
+        uCamUp * (ndc.y * uTanHalfFov)
+      );
+      vec3 d = initDir;
+
+      vec3 p = uCamPos;
+      float boundR = 32.0;
+
+      // Fast analytic skip to bounding sphere around black hole
+      float rCam = length(p);
+      if (rCam > boundR) {
+        float b = dot(p, d);
+        float c = dot(p, p) - boundR * boundR;
+        float disc = b * b - c;
+        if (disc < 0.0) {
+          gl_FragColor = vec4(0.0);
+          return;
+        }
+        float tEnter = -b - sqrt(disc);
+        if (tEnter > 0.0) p += d * tEnter;
+      }
+
+      // Schwarzschild geodesic raymarch (Midpoint RK2, 128 steps, NO planeDist throttling)
+      float rs = 1.62;
+      vec3 accCol = vec3(0.0);
+      float accA = 0.0;
+      bool hitHorizon = false;
+      float minR = 100.0;
+      float glowHalo = 0.0;
+
+      for (int i = 0; i < 128; i++) {
+        float r = length(p);
+        minR = min(minR, r);
+
+        if (r < rs * 1.01) {
+          hitHorizon = true;
+          break;
+        }
+        if (r > boundR + 2.0 && dot(p, d) > 0.0) break;
+
+        vec3 currDisk = toDisk(p);
+        float planeDist = abs(currDisk.y);
+        float dt = clamp(0.095 * r, 0.09, 1.50);
+
+        // Subtle soft plasma glow hugging the disk plane
+        if (planeDist < 1.0 && r > 3.5 && r < 13.4) {
+          float haze = exp(-planeDist * 3.4) * smoothstep(3.5, 5.0, r) * (1.0 - smoothstep(8.2, 13.4, r));
+          glowHalo += haze * dt * 0.028;
+        }
+
+        // Midpoint RK2 geodesic step
+        vec3 a1 = geodesicAccel(p, d, rs);
+        vec3 pMid = p + d * (0.5 * dt);
+        vec3 dMid = normalize(d + a1 * (0.5 * dt));
+        vec3 a2 = geodesicAccel(pMid, dMid, rs);
+        vec3 nextD = normalize(d + a2 * dt);
+        vec3 nextP = p + dMid * dt;
+        vec3 nextDisk = toDisk(nextP);
+
+        // Exact zero-crossing of the tilted disk equatorial plane
+        if (i > 0 && currDisk.y * nextDisk.y <= 0.0) {
+          float denom = abs(currDisk.y) + abs(nextDisk.y) + 0.00001;
+          float f = abs(currDisk.y) / denom;
+          vec3 hit = mix(currDisk, nextDisk, f);
+          vec4 sampleD = sampleDisk(hit, nextDisk - currDisk);
+          float remain = 1.0 - accA;
+          accCol += sampleD.rgb * remain;
+          accA += sampleD.a * remain * 0.90;
+        }
+
+        p = nextP;
+        d = nextD;
+        if (accA > 0.985) break;
+      }
+
+      // Soft warm outer corona glow ONLY outside the event horizon shadow
+      float bClosest = length(cross(uCamPos, initDir));
+      float corona = exp(-bClosest * 0.22) * 0.26 * smoothstep(boundR, 8.0, bClosest);
+
+      // Smooth luminous golden Photon Ring right outside the shadow
+      float photonRing = exp(-pow((minR - rs * 1.50) * 5.8, 2.0));
+      if (!hitHorizon) {
+        accCol += vec3(1.0, 0.58, 0.22) * (glowHalo * 1.0 + corona);
+        accA = clamp(accA + glowHalo * 0.12 + corona * 0.18, 0.0, 1.0);
+        accCol += vec3(1.0, 0.86, 0.58) * photonRing * 0.86;
+        accA = clamp(accA + photonRing * 0.54, 0.0, 1.0);
+      } else {
+        // Pure obsidian shadow behind any front-side disk plasma
+        accA = 1.0;
+      }
+
+      vec3 finalRgb = acesFilm(accCol * 1.05);
+      finalRgb = pow(finalRgb, vec3(0.95));
+
+      // Premultiplied output for clean Layer 2 compositing (GL_ONE, GL_ONE_MINUS_SRC_ALPHA)
+      gl_FragColor = vec4(finalRgb, accA);
+    }
+  `;
+
+  // Procedural 3D Sphere Planet / Moon Shader
+  const PLANET_VS = `
+    attribute vec3 aPos;
+    attribute vec3 aNorm;
+    uniform mat4 uModel;
+    uniform mat4 uVP;
+    varying vec3 vLocal;
+    varying vec3 vWorldPos;
+    varying vec3 vWorldNorm;
+    void main() {
+      vLocal = aPos;
+      vec4 wp = uModel * vec4(aPos, 1.0);
+      vWorldPos = wp.xyz;
+      vWorldNorm = normalize(mat3(uModel) * aNorm);
+      gl_Position = uVP * wp;
+    }
+  `;
+
+  const PLANET_FS = `${PREC}
+    varying vec3 vLocal;
+    varying vec3 vWorldPos;
+    varying vec3 vWorldNorm;
+
+    uniform vec3 uCamPos;
+    uniform float uTime;
+    uniform int uKind;
+    uniform vec3 uAtmoColor;
+    uniform float uAtmoStrength;
+    uniform vec3 uMoonColor;
+    uniform vec3 uRingLightDir;
+
+    float hash31(vec3 p) {
+      p = fract(p * 0.1031);
+      p += dot(p, p.yzx + 33.33);
+      return fract((p.x + p.y) * p.z);
+    }
+
+    float noise3(vec3 p) {
+      vec3 i = floor(p);
+      vec3 f = fract(p);
+      f = f * f * (3.0 - 2.0 * f);
+      float n000 = hash31(i + vec3(0.0,0.0,0.0));
+      float n100 = hash31(i + vec3(1.0,0.0,0.0));
+      float n010 = hash31(i + vec3(0.0,1.0,0.0));
+      float n110 = hash31(i + vec3(1.0,1.0,0.0));
+      float n001 = hash31(i + vec3(0.0,0.0,1.0));
+      float n101 = hash31(i + vec3(1.0,0.0,1.0));
+      float n011 = hash31(i + vec3(0.0,1.0,1.0));
+      float n111 = hash31(i + vec3(1.0,1.0,1.0));
+      return mix(
+        mix(mix(n000, n100, f.x), mix(n010, n110, f.x), f.y),
+        mix(mix(n001, n101, f.x), mix(n011, n111, f.x), f.y),
+        f.z
+      );
+    }
+
+    float fbm(vec3 p) {
+      float v = 0.0;
+      float a = 0.5;
+      for (int i = 0; i < 4; i++) {
+        v += a * noise3(p);
+        p = p * 2.05 + vec3(2.3, -1.7, 1.1);
+        a *= 0.5;
+      }
+      return v;
+    }
+
+    void main() {
+      vec3 n = normalize(vLocal);
+      vec3 N = normalize(vWorldNorm);
+      vec3 V = normalize(uCamPos - vWorldPos);
+      // Light radiates from black hole accretion disk at origin (0,0,0)
+      vec3 L = normalize(-vWorldPos);
+      float ndl = dot(N, L);
+      float diff = smoothstep(-0.18, 0.92, ndl);
+      float rim = pow(clamp(1.0 - max(dot(N, V), 0.0), 0.0, 1.0), 2.8);
+      float dayRim = rim * (0.28 + 0.72 * smoothstep(-0.35, 0.65, ndl));
+
+      vec3 albedo = vec3(0.5);
+      vec3 emissive = vec3(0.0);
+      float specStrength = 0.08;
+      float shininess = 18.0;
+
+      if (uKind == 0) {
+        // Volcanic obsidian world with refined molten lava rivers
+        float base = fbm(n * 3.4);
+        float warp = fbm(n * 5.2 + vec3(0.0, uTime * 0.012, 0.0));
+        float ridges = abs((warp * 2.0 - 1.0));
+        float cracks = 1.0 - smoothstep(0.015, 0.16, ridges);
+        float micro = smoothstep(0.55, 0.82, fbm(n * 9.5));
+        float pools = smoothstep(0.72, 0.88, base);
+        float lava = clamp(cracks * 0.72 * (0.55 + 0.45 * micro) + pools * 0.55, 0.0, 1.0);
+        vec3 rock = mix(vec3(0.075, 0.055, 0.05), vec3(0.26, 0.15, 0.11), base);
+        albedo = mix(rock, vec3(0.22, 0.06, 0.025), lava);
+        float pulse = 0.88 + 0.12 * sin(uTime * 1.6 + base * 10.0);
+        vec3 magmaCol = mix(vec3(0.82, 0.16, 0.025), vec3(1.0, 0.58, 0.14), smoothstep(0.3, 0.9, lava));
+        emissive = magmaCol * lava * 0.92 * pulse;
+        specStrength = 0.20 * (1.0 - lava);
+        shininess = 24.0;
+      } else if (uKind == 1) {
+        // Ocean world with turquoise shallows & lush islands
+        float h = fbm(n * 2.9 + vec3(1.3, 0.5, 2.2));
+        float detail = fbm(n * 7.8);
+        float elev = h * 0.8 + detail * 0.2;
+        if (elev < 0.525) {
+          float shallow = smoothstep(0.38, 0.525, elev);
+          albedo = mix(vec3(0.025, 0.13, 0.36), vec3(0.06, 0.44, 0.58), shallow);
+          specStrength = 0.65;
+          shininess = 36.0;
+        } else {
+          float inland = smoothstep(0.525, 0.72, elev);
+          albedo = mix(vec3(0.19, 0.43, 0.24), vec3(0.38, 0.44, 0.26), inland);
+          albedo = mix(albedo, vec3(0.76, 0.79, 0.82), smoothstep(0.74, 0.86, abs(n.y) + detail * 0.15));
+          specStrength = 0.08;
+        }
+        // Subtle coastal mist sheen on night side
+        float night = 1.0 - smoothstep(-0.25, 0.15, ndl);
+        float coast = smoothstep(0.512, 0.525, elev) * (1.0 - smoothstep(0.525, 0.542, elev));
+        emissive += vec3(0.12, 0.68, 0.86) * coast * night * 0.24;
+      } else if (uKind == 2) {
+        // Ringed Gas Giant with animated zonal bands & Great Storm
+        float warp = fbm(n * 3.2 + vec3(uTime * 0.02, 0.0, 0.0)) * 0.28;
+        float lat = n.y * 8.5 + warp * 4.5;
+        float b1 = sin(lat * 2.1 + 0.4) * 0.5 + 0.5;
+        float b2 = sin(lat * 4.3 - warp * 6.0) * 0.5 + 0.5;
+        vec3 cCream = vec3(0.92, 0.83, 0.66);
+        vec3 cOchre = vec3(0.78, 0.56, 0.34);
+        vec3 cRust = vec3(0.58, 0.33, 0.22);
+        vec3 cSlate = vec3(0.45, 0.49, 0.52);
+        albedo = mix(cCream, cOchre, b1);
+        albedo = mix(albedo, cRust, b2 * 0.45);
+        albedo = mix(albedo, cSlate, smoothstep(0.65, 0.98, abs(n.y)) * 0.55);
+        // Great Storm vortex
+        vec3 stormCenter = normalize(vec3(0.82, -0.22, 0.52));
+        float sd = length(n - stormCenter);
+        float storm = smoothstep(0.32, 0.05, sd);
+        albedo = mix(albedo, vec3(0.96, 0.44, 0.24), storm * 0.82);
+        specStrength = 0.10;
+      } else if (uKind == 3) {
+        // Crystalline Ice World with fractured glowing ridges & polar aurora
+        float ice = fbm(n * 4.2);
+        float cracks = abs(fbm(n * 9.0) * 2.0 - 1.0);
+        float ridgeLine = 1.0 - smoothstep(0.02, 0.11, cracks);
+        albedo = mix(vec3(0.28, 0.52, 0.68), vec3(0.82, 0.93, 0.98), smoothstep(0.28, 0.72, ice));
+        albedo = mix(albedo, vec3(0.96, 0.99, 1.0), ridgeLine * 0.72);
+        specStrength = 0.52;
+        shininess = 40.0;
+        // Faint cyan aurora ribbon near poles
+        float pole = smoothstep(0.72, 0.92, abs(n.y));
+        float aur = smoothstep(0.42, 0.78, fbm(vec3(n.x * 5.0 + uTime * 0.18, n.y * 2.0, n.z * 5.0)));
+        emissive += vec3(0.18, 0.92, 0.86) * pole * aur * 0.42;
+      } else if (uKind == 4) {
+        // Outer Amber-Terracotta & Teal Mist Super-Earth
+        float h = fbm(n * 3.4 + vec3(4.1, 1.2, 0.8));
+        float fine = fbm(n * 8.4);
+        vec3 rust = vec3(0.68, 0.34, 0.22);
+        vec3 bronze = vec3(0.82, 0.58, 0.38);
+        vec3 canyon = vec3(0.22, 0.36, 0.38);
+        albedo = mix(canyon, rust, smoothstep(0.32, 0.52, h));
+        albedo = mix(albedo, bronze, smoothstep(0.55, 0.78, h + fine * 0.15));
+        specStrength = 0.16;
+      } else {
+        // Cratered rocky / icy moons
+        float m1 = fbm(n * 4.5);
+        float m2 = fbm(n * 11.0);
+        albedo = uMoonColor * (0.58 + 0.56 * m1) * (0.85 + 0.25 * m2);
+        specStrength = 0.06;
+      }
+
+      vec3 lightCol = vec3(1.0, 0.84, 0.62);
+      vec3 ambient = albedo * vec3(0.085, 0.11, 0.17);
+      vec3 diffuse = albedo * lightCol * diff * 1.12;
+
+      vec3 H = normalize(L + V);
+      float spec = pow(max(dot(N, H), 0.0), shininess) * specStrength * max(ndl, 0.0);
+
+      // Subtle atmospheric tint near terminator & limb
+      vec3 atmoGlow = uAtmoColor * dayRim * uAtmoStrength * 0.64;
+
+      vec3 color = ambient + diffuse + lightCol * spec + emissive + atmoGlow;
+      // Balanced shoulder tone curve preserving surface detail
+      color = color / (color + vec3(0.62)) * 1.26;
+      gl_FragColor = vec4(color, 1.0);
+    }
+  `;
+
+  // Animated Moving Cloud Layer Shader
+  const CLOUD_FS = `${PREC}
+    varying vec3 vLocal;
+    varying vec3 vWorldPos;
+    varying vec3 vWorldNorm;
+    uniform vec3 uCamPos;
+    uniform float uTime;
+    uniform vec3 uCloudColor;
+    uniform float uCloudOpacity;
+    uniform float uCloudSpeed;
+
+    float hash31(vec3 p) {
+      p = fract(p * 0.1031);
+      p += dot(p, p.yzx + 33.33);
+      return fract((p.x + p.y) * p.z);
+    }
+    float noise3(vec3 p) {
+      vec3 i = floor(p);
+      vec3 f = fract(p);
+      f = f * f * (3.0 - 2.0 * f);
+      float n000 = hash31(i + vec3(0.0,0.0,0.0));
+      float n100 = hash31(i + vec3(1.0,0.0,0.0));
+      float n010 = hash31(i + vec3(0.0,1.0,0.0));
+      float n110 = hash31(i + vec3(1.0,1.0,0.0));
+      float n001 = hash31(i + vec3(0.0,0.0,1.0));
+      float n101 = hash31(i + vec3(1.0,0.0,1.0));
+      float n011 = hash31(i + vec3(0.0,1.0,1.0));
+      float n111 = hash31(i + vec3(1.0,1.0,1.0));
+      return mix(
+        mix(mix(n000, n100, f.x), mix(n010, n110, f.x), f.y),
+        mix(mix(n001, n101, f.x), mix(n011, n111, f.x), f.y),
+        f.z
+      );
+    }
+    float fbm(vec3 p) {
+      float v = 0.0, a = 0.5;
+      for (int i = 0; i < 4; i++) {
+        v += a * noise3(p);
+        p = p * 2.1 + vec3(1.4, 2.2, -1.3);
+        a *= 0.5;
+      }
+      return v;
+    }
+
+    void main() {
+      vec3 n = normalize(vLocal);
+      float ang = uTime * uCloudSpeed * 0.22;
+      float c = cos(ang), s = sin(ang);
+      vec3 rn = vec3(n.x * c - n.z * s, n.y, n.x * s + n.z * c);
+      // Slight swirl warp
+      float w = fbm(rn * 2.4 + vec3(uTime * 0.025, 0.0, 0.0));
+      float cl = fbm(rn * 4.2 + vec3(w * 1.4, -w * 0.5, 0.0));
+      float alpha = smoothstep(0.45, 0.78, cl) * uCloudOpacity;
+
+      vec3 N = normalize(vWorldNorm);
+      vec3 L = normalize(-vWorldPos);
+      float diff = smoothstep(-0.22, 0.85, dot(N, L));
+      vec3 col = uCloudColor * (vec3(0.09, 0.12, 0.18) + vec3(1.0, 0.88, 0.68) * diff * 1.08);
+      gl_FragColor = vec4(col, alpha);
+    }
+  `;
+
+  // Outer Glowing Atmosphere Shell Shader (Back-side Fresnel Halo)
+  const ATMO_FS = `${PREC}
+    varying vec3 vWorldPos;
+    varying vec3 vWorldNorm;
+    uniform vec3 uCamPos;
+    uniform vec3 uAtmoColor;
+    uniform float uAtmoStrength;
+    void main() {
+      vec3 N = normalize(vWorldNorm);
+      vec3 V = normalize(uCamPos - vWorldPos);
+      vec3 L = normalize(-vWorldPos);
+      float facing = 1.0 - max(dot(N, V), 0.0);
+      // Use additive outer limb falloff
+      float glow = pow(clamp(dot(-N, V) * 1.0 + 0.0, 0.0, 1.0), 3.4);
+      float sunWrap = smoothstep(-0.45, 0.65, dot(N, L));
+      float intensity = glow * uAtmoStrength * (0.24 + 0.92 * sunWrap);
+      gl_FragColor = vec4(uAtmoColor * intensity * 1.15, intensity);
+    }
+  `;
+
+  // Planetary Ring Shader (Translucent Bands + Planet Shadow Cast onto Ring!)
+  const RING_VS = `
+    attribute vec3 aPos;
+    uniform mat4 uModel;
+    uniform mat4 uVP;
+    varying vec3 vLocal;
+    varying vec3 vWorldPos;
+    void main() {
+      vLocal = aPos;
+      vec4 wp = uModel * vec4(aPos, 1.0);
+      vWorldPos = wp.xyz;
+      gl_Position = uVP * wp;
+    }
+  `;
+
+  const RING_FS = `${PREC}
+    varying vec3 vLocal;
+    varying vec3 vWorldPos;
+    uniform float uInnerR;
+    uniform float uOuterR;
+    uniform vec3 uColorA;
+    uniform vec3 uColorB;
+    uniform vec3 uPlanetCenter;
+    uniform float uPlanetRadius;
+
+    void main() {
+      float r = length(vLocal.xz);
+      float t = (r - uInnerR) / (uOuterR - uInnerR);
+      if (t < 0.0 || t > 1.0) discard;
+
+      float band1 = 0.5 + 0.5 * sin(t * 48.0);
+      float band2 = 0.5 + 0.5 * sin(t * 115.0 + 1.4);
+      float band3 = 0.5 + 0.5 * cos(t * 20.0);
+      // Cassini-style dramatic division gap
+      float gap = 1.0 - smoothstep(0.57, 0.60, t) * (1.0 - smoothstep(0.64, 0.67, t));
+      float gap2 = 1.0 - 0.55 * smoothstep(0.28, 0.30, t) * (1.0 - smoothstep(0.32, 0.34, t));
+      float edgeFade = smoothstep(0.0, 0.06, t) * (1.0 - smoothstep(0.92, 1.0, t));
+
+      vec3 col = mix(uColorB, uColorA, 0.35 + 0.45 * band1 + 0.2 * band2);
+      float alpha = (0.36 + 0.42 * band3 + 0.16 * band1) * gap * gap2 * edgeFade;
+
+      // Cast real shadow from planet away from black hole light origin (0,0,0)
+      vec3 lightDir = normalize(uPlanetCenter); // ray direction from origin toward planet
+      vec3 rel = vWorldPos - uPlanetCenter;
+      float proj = dot(rel, lightDir);
+      float shadow = 1.0;
+      if (proj > 0.0) {
+        vec3 perp = rel - lightDir * proj;
+        float dAxis = length(perp);
+        shadow = mix(0.14, 1.0, smoothstep(uPlanetRadius * 0.94, uPlanetRadius * 1.12, dAxis));
+      }
+
+      col *= vec3(1.0, 0.87, 0.68) * shadow * 1.12;
+      gl_FragColor = vec4(col, alpha * 0.86);
+    }
+  `;
+
+  // Orbital Line & Asteroid Particle Shaders with Back/Front plane split relative to Black Hole!
+  const ORBIT_VS = `
+    attribute vec3 aPos;
+    uniform mat4 uVP;
+    varying vec3 vWorldPos;
+    void main() {
+      vWorldPos = aPos;
+      gl_Position = uVP * vec4(aPos, 1.0);
+    }
+  `;
+
+  const ORBIT_FS = `${PREC}
+    varying vec3 vWorldPos;
+    uniform vec3 uCamFwd;
+    uniform float uSide; // -1.0 = behind BH plane, +1.0 = in front of BH plane
+    uniform vec3 uColor;
+    uniform float uAlpha;
+    void main() {
+      float depthSide = dot(vWorldPos, uCamFwd);
+      if (uSide < 0.0 && depthSide <= 0.0) discard;
+      if (uSide > 0.0 && depthSide > 0.0) discard;
+      gl_FragColor = vec4(uColor, uAlpha);
+    }
+  `;
+
+  const AST_VS = `
+    attribute vec3 aPos;
+    attribute float aSize;
+    attribute float aSeed;
+    uniform mat4 uVP;
+    uniform float uAngleOffset;
+    uniform float uPixelRatio;
+    varying vec3 vWorldPos;
+    varying float vSeed;
+    void main() {
+      float c = cos(uAngleOffset), s = sin(uAngleOffset);
+      vec3 rp = vec3(aPos.x * c - aPos.z * s, aPos.y, aPos.x * s + aPos.z * c);
+      vWorldPos = rp;
+      vSeed = aSeed;
+      vec4 clip = uVP * vec4(rp, 1.0);
+      gl_Position = clip;
+      gl_PointSize = clamp(aSize * uPixelRatio * (52.0 / max(clip.w, 1.0)), 1.0, 5.5);
+    }
+  `;
+
+  const AST_FS = `${PREC}
+    varying vec3 vWorldPos;
+    varying float vSeed;
+    uniform vec3 uCamFwd;
+    uniform float uSide;
+    void main() {
+      float depthSide = dot(vWorldPos, uCamFwd);
+      if (uSide < 0.0 && depthSide <= 0.0) discard;
+      if (uSide > 0.0 && depthSide > 0.0) discard;
+      vec2 uv = gl_PointCoord - 0.5;
+      float d = length(uv);
+      if (d > 0.5) discard;
+      float soft = smoothstep(0.5, 0.08, d);
+      vec3 col = mix(vec3(0.68, 0.58, 0.48), vec3(1.0, 0.82, 0.58), vSeed);
+      gl_FragColor = vec4(col * 0.92, soft * 0.72);
+    }
+  `;
+
+  /* =========================================================
+     4. COMPILE PROGRAMS & CREATE BUFFERS
+     ========================================================= */
+  const progSky = createProgram(QUAD_VS, SKY_FS);
+  const progBH = createProgram(QUAD_VS, BH_FS);
+  const progPlanet = createProgram(PLANET_VS, PLANET_FS);
+  const progCloud = createProgram(PLANET_VS, CLOUD_FS);
+  const progAtmo = createProgram(PLANET_VS, ATMO_FS);
+  const progRing = createProgram(RING_VS, RING_FS);
+  const progOrbit = createProgram(ORBIT_VS, ORBIT_FS);
+  const progAst = createProgram(AST_VS, AST_FS);
+
+  const uSky = getUniforms(progSky, ['uCamRight', 'uCamUp', 'uCamFwd', 'uTanHalfFov', 'uAspect', 'uTime']);
+  const uBH = getUniforms(progBH, ['uCamPos', 'uCamRight', 'uCamUp', 'uCamFwd', 'uTanHalfFov', 'uAspect', 'uTime']);
+  const uPlanet = getUniforms(progPlanet, ['uModel', 'uVP', 'uCamPos', 'uTime', 'uKind', 'uAtmoColor', 'uAtmoStrength', 'uMoonColor']);
+  const uCloud = getUniforms(progCloud, ['uModel', 'uVP', 'uCamPos', 'uTime', 'uCloudColor', 'uCloudOpacity', 'uCloudSpeed']);
+  const uAtmo = getUniforms(progAtmo, ['uModel', 'uVP', 'uCamPos', 'uAtmoColor', 'uAtmoStrength']);
+  const uRing = getUniforms(progRing, ['uModel', 'uVP', 'uInnerR', 'uOuterR', 'uColorA', 'uColorB', 'uPlanetCenter', 'uPlanetRadius']);
+  const uOrbit = getUniforms(progOrbit, ['uVP', 'uCamFwd', 'uSide', 'uColor', 'uAlpha']);
+  const uAst = getUniforms(progAst, ['uVP', 'uAngleOffset', 'uPixelRatio', 'uCamFwd', 'uSide']);
+
+  // Fullscreen Quad Buffer
+  const quadBuf = gl.createBuffer();
+  gl.bindBuffer(gl.ARRAY_BUFFER, quadBuf);
+  gl.bufferData(gl.ARRAY_BUFFER, new Float32Array([-1, -1, 1, -1, -1, 1, 1, 1]), gl.STATIC_DRAW);
+
+  // High-detail Unit Sphere Geometry
+  function buildSphere(latSegs, lonSegs) {
+    const pos = [], norm = [], idx = [];
+    for (let y = 0; y <= latSegs; y++) {
+      const v = y / latSegs;
+      const phi = v * Math.PI;
+      for (let x = 0; x <= lonSegs; x++) {
+        const u = x / lonSegs;
+        const theta = u * Math.PI * 2;
+        const sx = -Math.cos(theta) * Math.sin(phi);
+        const sy = Math.cos(phi);
+        const sz = Math.sin(theta) * Math.sin(phi);
+        pos.push(sx, sy, sz);
+        norm.push(sx, sy, sz);
+      }
+    }
+    for (let y = 0; y < latSegs; y++) {
+      for (let x = 0; x < lonSegs; x++) {
+        const a = y * (lonSegs + 1) + x;
+        const b = a + lonSegs + 1;
+        idx.push(a, b, a + 1);
+        idx.push(b, b + 1, a + 1);
+      }
+    }
+    const pBuf = gl.createBuffer();
+    gl.bindBuffer(gl.ARRAY_BUFFER, pBuf);
+    gl.bufferData(gl.ARRAY_BUFFER, new Float32Array(pos), gl.STATIC_DRAW);
+    const nBuf = gl.createBuffer();
+    gl.bindBuffer(gl.ARRAY_BUFFER, nBuf);
+    gl.bufferData(gl.ARRAY_BUFFER, new Float32Array(norm), gl.STATIC_DRAW);
+    const iBuf = gl.createBuffer();
+    gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER, iBuf);
+    gl.bufferData(gl.ELEMENT_ARRAY_BUFFER, new Uint16Array(idx), gl.STATIC_DRAW);
+    return { pBuf, nBuf, iBuf, count: idx.length };
+  }
+
+  const sphereHi = buildSphere(40, 56);
+  const sphereLo = buildSphere(20, 28);
+
+  // Build Unit Annular Ring Buffer
+  function buildRing(innerR, outerR, segs) {
+    const pos = [];
+    for (let i = 0; i <= segs; i++) {
+      const a = (i / segs) * Math.PI * 2;
+      const c = Math.cos(a), s = Math.sin(a);
+      pos.push(c * innerR, 0, s * innerR);
+      pos.push(c * outerR, 0, s * outerR);
+    }
+    const buf = gl.createBuffer();
+    gl.bindBuffer(gl.ARRAY_BUFFER, buf);
+    gl.bufferData(gl.ARRAY_BUFFER, new Float32Array(pos), gl.STATIC_DRAW);
+    return { buf, count: (segs + 1) * 2 };
+  }
+
+  PLANETS.forEach(p => {
+    if (p.hasRing) p._ringMesh = buildRing(p.ringInner, p.ringOuter, 96);
+    p._orbitBuf = buildOrbitBuffer(p);
+  });
+
+  function planetPositionAt(p, angle) {
+    const x = Math.cos(angle) * p.orbitRadius;
+    const z = Math.sin(angle) * p.orbitRadius;
+    const y = Math.sin(angle) * p.orbitRadius * p.orbitTiltX + Math.cos(angle) * p.orbitRadius * p.orbitTiltZ;
+    return [x, y, z];
+  }
+
+  function buildOrbitBuffer(p) {
+    const segs = 160;
+    const pts = [];
+    for (let i = 0; i <= segs; i++) {
+      const a = (i / segs) * Math.PI * 2;
+      const wp = planetPositionAt(p, a);
+      pts.push(wp[0], wp[1], wp[2]);
+    }
+    const buf = gl.createBuffer();
+    gl.bindBuffer(gl.ARRAY_BUFFER, buf);
+    gl.bufferData(gl.ARRAY_BUFFER, new Float32Array(pts), gl.STATIC_DRAW);
+    return { buf, count: segs + 1 };
+  }
+
+  // Asteroid Belt between Ocean World (23.6) and Gas Giant (33.2)
+  const AST_COUNT = 680;
+  const astPos = new Float32Array(AST_COUNT * 3);
+  const astSize = new Float32Array(AST_COUNT);
+  const astSeed = new Float32Array(AST_COUNT);
+  for (let i = 0; i < AST_COUNT; i++) {
+    const a = Math.random() * Math.PI * 2;
+    const r = 26.8 + Math.random() * 2.6 + (Math.random() - 0.5) * 0.8;
+    const y = (Math.random() - 0.5) * 0.95;
+    astPos[i * 3 + 0] = Math.cos(a) * r;
+    astPos[i * 3 + 1] = y;
+    astPos[i * 3 + 2] = Math.sin(a) * r;
+    astSize[i] = 0.7 + Math.pow(Math.random(), 2.2) * 2.2;
+    astSeed[i] = Math.random();
+  }
+  const astPosBuf = gl.createBuffer();
+  gl.bindBuffer(gl.ARRAY_BUFFER, astPosBuf);
+  gl.bufferData(gl.ARRAY_BUFFER, astPos, gl.STATIC_DRAW);
+  const astSizeBuf = gl.createBuffer();
+  gl.bindBuffer(gl.ARRAY_BUFFER, astSizeBuf);
+  gl.bufferData(gl.ARRAY_BUFFER, astSize, gl.STATIC_DRAW);
+  const astSeedBuf = gl.createBuffer();
+  gl.bindBuffer(gl.ARRAY_BUFFER, astSeedBuf);
+  gl.bufferData(gl.ARRAY_BUFFER, astSeed, gl.STATIC_DRAW);
+
+  /* =========================================================
+     5. CAMERA STATE, TRANSITIONS & INTERACTION
+     ========================================================= */
+  let width = 1, height = 1, dpr = 1;
+
+  function defaultOverviewDist() {
+    const asp = width / Math.max(height, 1);
+    return asp < 0.75 ? 128 : (asp < 1.1 ? 105 : 88);
+  }
+
+  let simTime = 0;
+  let paused = false;
+  const SPEEDS = [0.5, 1, 2.8];
+  let speedIdx = 1;
+  let showLabels = true;
+
+  let activeTargetId = 'overview'; // 'overview' | 'blackhole' | planet.id
+  let activePlanetPos = [0, 0, 0];
+
+  // Current spherical camera state around `camTarget`
+  let camTarget = [0, 0, 0];
+  let camYaw = 0.52;
+  let camPitch = 0.38;
+  let camDist = 96;
+
+  // Target spherical values (for smooth easing + inertia)
+  let goalYaw = 0.52;
+  let goalPitch = 0.38;
+  let goalDist = 96;
+  let minDist = 8.5;
+  let maxDist = 175;
+  let isTransitioning = false;
+  let hasInteracted = false;
+
+  // Remember latest rendered camera vectors & planet positions for hit-testing
+  let lastVP = new Float32Array(16);
+  let lastPlanetPositions = PLANETS.map(() => [0, 0, 0]);
+
+  function resize() {
+    const rect = canvas.getBoundingClientRect();
+    width = Math.max(1, Math.floor(rect.width));
+    height = Math.max(1, Math.floor(rect.height));
+    // Smart DPR cap for smooth mobile performance + crisp visuals
+    dpr = Math.min(window.devicePixelRatio || 1, width < 640 ? 1.5 : 1.75);
+    canvas.width = Math.floor(width * dpr);
+    canvas.height = Math.floor(height * dpr);
+    gl.viewport(0, 0, canvas.width, canvas.height);
+    if (activeTargetId === 'overview' && !hasInteracted) {
+      camDist = goalDist = defaultOverviewDist();
+    }
+  }
+  window.addEventListener('resize', resize);
+  resize();
+
+  /* =========================================================
+     6. UI CONSTRUCTION & BINDINGS
+     ========================================================= */
+  const dockScroll = document.getElementById('dock-scroll');
+  const labelsWrap = document.getElementById('planet-labels');
+  const infoCard = document.getElementById('info-card');
+  const infoSwatch = document.getElementById('info-swatch');
+  const infoName = document.getElementById('info-name');
+  const infoType = document.getElementById('info-type');
+  const infoDesc = document.getElementById('info-desc');
+  const infoDist = document.getElementById('info-dist');
+  const infoTemp = document.getElementById('info-temp');
+  const infoMoons = document.getElementById('info-moons');
+  const infoCounter = document.getElementById('info-counter');
+  const infoNavRow = document.querySelector('.info-nav-row');
+  const gestureHint = document.getElementById('gesture-hint');
+
+  const FA_DIGITS = ['۰', '۱', '۲', '۳', '۴', '۵', '۶', '۷', '۸', '۹'];
+  const toFaNum = (n) => String(n).replace(/\d/g, d => FA_DIGITS[+d]);
+
+  const planetTagEls = [];
+  PLANETS.forEach((p, idx) => {
+    const btn = document.createElement('button');
+    btn.className = 'dock-btn';
+    btn.dataset.target = p.id;
+    btn.innerHTML = `<span class="orb-dot" style="background:${p.swatch};box-shadow:0 0 8px ${p.swatch}"></span>${p.name}`;
+    btn.addEventListener('click', () => selectTarget(p.id));
+    dockScroll.appendChild(btn);
+
+    const tag = document.createElement('div');
+    tag.className = 'planet-tag';
+    tag.textContent = p.name;
+    tag.addEventListener('click', (e) => {
+      e.stopPropagation();
+      selectTarget(p.id);
+    });
+    labelsWrap.appendChild(tag);
+    planetTagEls.push(tag);
+  });
+
+  // Black hole subtle tag
+  const bhTag = document.createElement('div');
+  bhTag.className = 'planet-tag';
+  bhTag.textContent = 'گارگانتوآ';
+  bhTag.addEventListener('click', (e) => {
+    e.stopPropagation();
+    selectTarget('blackhole');
+  });
+  labelsWrap.appendChild(bhTag);
+
+  dockScroll.querySelector('[data-target="overview"]').addEventListener('click', () => selectTarget('overview'));
+  dockScroll.querySelector('[data-target="blackhole"]').addEventListener('click', () => selectTarget('blackhole'));
+
+  function updateInfoCard(id) {
+    if (id === 'overview') {
+      infoCard.classList.remove('visible');
+      return;
+    }
+    if (id === 'blackhole') {
+      infoSwatch.style.background = BLACK_HOLE_DATA.swatch;
+      infoSwatch.style.color = BLACK_HOLE_DATA.swatch;
+      infoName.textContent = BLACK_HOLE_DATA.name;
+      infoType.textContent = BLACK_HOLE_DATA.type;
+      infoDesc.textContent = BLACK_HOLE_DATA.desc;
+      infoDist.textContent = BLACK_HOLE_DATA.dist;
+      infoTemp.textContent = BLACK_HOLE_DATA.temp;
+      infoMoons.textContent = BLACK_HOLE_DATA.moons;
+      infoNavRow.style.display = 'none';
+      infoCard.classList.add('visible');
+      return;
+    }
+    const idx = PLANETS.findIndex(p => p.id === id);
+    if (idx < 0) return;
+    const p = PLANETS[idx];
+    infoSwatch.style.background = p.swatch;
+    infoSwatch.style.color = p.swatch;
+    infoName.textContent = p.name;
+    infoType.textContent = p.type;
+    infoDesc.textContent = p.desc;
+    infoDist.textContent = p.dist;
+    infoTemp.textContent = p.temp;
+    infoMoons.textContent = p.moonsText;
+    infoCounter.textContent = `${toFaNum(idx + 1)} از ${toFaNum(PLANETS.length)}`;
+    infoNavRow.style.display = 'flex';
+    infoCard.classList.add('visible');
+  }
+
+  function selectTarget(id, keepCardClosed = false) {
+    activeTargetId = id;
+    isTransitioning = true;
+    dismissHint();
+
+    // Update active dock pills
+    dockScroll.querySelectorAll('.dock-btn').forEach(btn => {
+      const isActive = btn.dataset.target === id;
+      btn.classList.toggle('active', isActive);
+      if (isActive) {
+        btn.scrollIntoView({ behavior: 'smooth', inline: 'center', block: 'nearest' });
+      }
+    });
+
+    if (id === 'overview') {
+      goalYaw = 0.55;
+      goalPitch = 0.39;
+      goalDist = defaultOverviewDist();
+      minDist = 18;
+      maxDist = 185;
+      infoCard.classList.remove('visible');
+    } else if (id === 'blackhole') {
+      goalYaw = 0.36;
+      goalPitch = 0.14;
+      goalDist = width < 560 ? 34 : 26;
+      minDist = 11.5;
+      maxDist = 90;
+      if (!keepCardClosed) updateInfoCard(id);
+    } else {
+      const pIdx = PLANETS.findIndex(p => p.id === id);
+      const p = PLANETS[pIdx];
+      if (!p) return;
+      // Frame planet at dramatic 3/4 terminator angle with the black hole visible behind!
+      const pos = lastPlanetPositions[pIdx] || planetPositionAt(p, p.angle);
+      const outDir = v3.norm(pos);
+      const outYaw = Math.atan2(outDir[0], outDir[2]);
+      goalYaw = outYaw + p.camYawOffset;
+      goalPitch = p.camPitch;
+      goalDist = width < 560 ? p.camDist * 1.18 : p.camDist;
+      minDist = p.radius * 2.15;
+      maxDist = p.hasRing ? p.ringOuter * 4.2 : p.radius * 10.5;
+      if (!keepCardClosed) updateInfoCard(id);
+    }
+
+    // Wrap goalYaw smoothly near current camYaw
+    while (goalYaw - camYaw > Math.PI) goalYaw -= Math.PI * 2;
+    while (goalYaw - camYaw < -Math.PI) goalYaw += Math.PI * 2;
+  }
+
+  function dismissHint() {
+    if (!hasInteracted) {
+      hasInteracted = true;
+      gestureHint.classList.add('fade-out');
+    }
+  }
+
+  document.getElementById('info-close').addEventListener('click', () => {
+    infoCard.classList.remove('visible');
+  });
+
+  document.getElementById('btn-prev').addEventListener('click', () => {
+    const idx = PLANETS.findIndex(p => p.id === activeTargetId);
+    const nextIdx = (idx - 1 + PLANETS.length) % PLANETS.length;
+    selectTarget(PLANETS[nextIdx].id);
+  });
+
+  document.getElementById('btn-next').addEventListener('click', () => {
+    const idx = PLANETS.findIndex(p => p.id === activeTargetId);
+    const nextIdx = (idx + 1) % PLANETS.length;
+    selectTarget(PLANETS[nextIdx].id);
+  });
+
+  // Top Control Buttons
+  const btnPlay = document.getElementById('btn-play');
+  const iconPause = document.getElementById('icon-pause');
+  const iconPlay = document.getElementById('icon-play');
+  btnPlay.addEventListener('click', () => {
+    paused = !paused;
+    iconPause.style.display = paused ? 'none' : 'block';
+    iconPlay.style.display = paused ? 'block' : 'none';
+    btnPlay.classList.toggle('active', paused);
+  });
+
+  const btnSpeed = document.getElementById('btn-speed');
+  const speedLabel = document.getElementById('speed-label');
+  btnSpeed.addEventListener('click', () => {
+    speedIdx = (speedIdx + 1) % SPEEDS.length;
+    const s = SPEEDS[speedIdx];
+    speedLabel.textContent = (s === 2.8 ? '3' : String(s)) + '×';
+  });
+
+  const btnLabels = document.getElementById('btn-labels');
+  btnLabels.classList.add('active');
+  btnLabels.addEventListener('click', () => {
+    showLabels = !showLabels;
+    btnLabels.classList.toggle('active', showLabels);
+    labelsWrap.style.opacity = showLabels ? '1' : '0';
+    labelsWrap.style.visibility = showLabels ? 'visible' : 'hidden';
+  });
+
+  const hud = document.getElementById('hud');
+  const btnHideUi = document.getElementById('btn-hide-ui');
+  const iconEye = document.getElementById('icon-eye');
+  const iconEyeOff = document.getElementById('icon-eye-off');
+  btnHideUi.addEventListener('click', () => {
+    const hidden = hud.classList.toggle('ui-hidden');
+    iconEye.style.display = hidden ? 'none' : 'block';
+    iconEyeOff.style.display = hidden ? 'block' : 'none';
+  });
+
+  // Pointer & Touch Gesture Controls (Drag Orbit, Pinch Zoom, Short Tap Select)
+  const pointers = new Map();
+  let lastPinchDist = null;
+  let tapStart = null;
+  let movedDist = 0;
+
+  function onPointerDown(e) {
+    canvas.setPointerCapture(e.pointerId);
+    pointers.set(e.pointerId, { x: e.clientX, y: e.clientY });
+    if (pointers.size === 1) {
+      tapStart = { x: e.clientX, y: e.clientY, t: performance.now() };
+      movedDist = 0;
+      lastPinchDist = null;
+    } else if (pointers.size === 2) {
+      const pts = Array.from(pointers.values());
+      lastPinchDist = Math.hypot(pts[0].x - pts[1].x, pts[0].y - pts[1].y);
+      tapStart = null;
+    }
+    dismissHint();
+  }
+
+  function onPointerMove(e) {
+    if (!pointers.has(e.pointerId)) return;
+    const prev = pointers.get(e.pointerId);
+    const dx = e.clientX - prev.x;
+    const dy = e.clientY - prev.y;
+    pointers.set(e.pointerId, { x: e.clientX, y: e.clientY });
+
+    if (pointers.size === 1) {
+      movedDist += Math.hypot(dx, dy);
+      isTransitioning = false;
+      const sens = 0.0062;
+      goalYaw -= dx * sens;
+      goalPitch = Math.max(-1.28, Math.min(1.28, goalPitch + dy * sens));
+    } else if (pointers.size === 2) {
+      const pts = Array.from(pointers.values());
+      const dist = Math.hypot(pts[0].x - pts[1].x, pts[0].y - pts[1].y);
+      if (lastPinchDist != null && dist > 10) {
+        const factor = lastPinchDist / dist;
+        goalDist = Math.max(minDist, Math.min(maxDist, goalDist * factor));
+        isTransitioning = false;
+      }
+      lastPinchDist = dist;
+    }
+  }
+
+  function onPointerUp(e) {
+    if (pointers.size === 1 && tapStart) {
+      const elapsed = performance.now() - tapStart.t;
+      if (movedDist < 9 && elapsed < 320) {
+        handleCanvasTap(e.clientX, e.clientY);
+      }
+    }
+    pointers.delete(e.pointerId);
+    if (pointers.size < 2) lastPinchDist = null;
+    if (pointers.size === 0) tapStart = null;
+  }
+
+  canvas.addEventListener('pointerdown', onPointerDown);
+  canvas.addEventListener('pointermove', onPointerMove);
+  canvas.addEventListener('pointerup', onPointerUp);
+  canvas.addEventListener('pointercancel', onPointerUp);
+
+  canvas.addEventListener('wheel', (e) => {
+    e.preventDefault();
+    dismissHint();
+    isTransitioning = false;
+    const factor = e.deltaY > 0 ? 1.09 : 0.91;
+    goalDist = Math.max(minDist, Math.min(maxDist, goalDist * factor));
+  }, { passive: false });
+
+  function handleCanvasTap(cx, cy) {
+    // Check planets first (generous touch radius)
+    let bestId = null;
+    let bestDist = 42;
+    PLANETS.forEach((p, idx) => {
+      const sp = projectToScreen(lastPlanetPositions[idx], lastVP, width, height);
+      if (!sp) return;
+      const hit = Math.hypot(sp.x - cx, sp.y - cy);
+      if (hit < bestDist) {
+        bestDist = hit;
+        bestId = p.id;
+      }
+    });
+    if (bestId) {
+      selectTarget(bestId);
+      return;
+    }
+    // Check black hole center
+    const bhSp = projectToScreen([0, 0, 0], lastVP, width, height);
+    if (bhSp && Math.hypot(bhSp.x - cx, bhSp.y - cy) < 58) {
+      selectTarget('blackhole');
+    }
+  }
+
+  /* =========================================================
+     7. RENDER HELPERS
+     ========================================================= */
+  function bindQuad(prog) {
+    const loc = gl.getAttribLocation(prog, 'aPos');
+    gl.bindBuffer(gl.ARRAY_BUFFER, quadBuf);
+    gl.enableVertexAttribArray(loc);
+    gl.vertexAttribPointer(loc, 2, gl.FLOAT, false, 0, 0);
+  }
+
+  function drawSphereMesh(prog, mesh) {
+    const pLoc = gl.getAttribLocation(prog, 'aPos');
+    const nLoc = gl.getAttribLocation(prog, 'aNorm');
+    gl.bindBuffer(gl.ARRAY_BUFFER, mesh.pBuf);
+    gl.enableVertexAttribArray(pLoc);
+    gl.vertexAttribPointer(pLoc, 3, gl.FLOAT, false, 0, 0);
+    if (nLoc >= 0) {
+      gl.bindBuffer(gl.ARRAY_BUFFER, mesh.nBuf);
+      gl.enableVertexAttribArray(nLoc);
+      gl.vertexAttribPointer(nLoc, 3, gl.FLOAT, false, 0, 0);
+    }
+    gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER, mesh.iBuf);
+    gl.drawElements(gl.TRIANGLES, mesh.count, gl.UNSIGNED_SHORT, 0);
+  }
+
+  function renderOrbitsAndBelt(side, vp, camFwd) {
+    // 1. Orbital rings
+    gl.useProgram(progOrbit);
+    gl.uniformMatrix4fv(uOrbit.uVP, false, vp);
+    gl.uniform3fv(uOrbit.uCamFwd, camFwd);
+    gl.uniform1f(uOrbit.uSide, side);
+    const locO = gl.getAttribLocation(progOrbit, 'aPos');
+    gl.enableVertexAttribArray(locO);
+
+    gl.enable(gl.BLEND);
+    gl.blendFunc(gl.SRC_ALPHA, gl.ONE_MINUS_SRC_ALPHA);
+    gl.depthMask(false);
+
+    PLANETS.forEach(p => {
+      const selected = activeTargetId === p.id;
+      const col = selected ? [1.0, 0.78, 0.42] : [0.58, 0.72, 0.92];
+      const alpha = selected ? 0.56 : (activeTargetId === 'overview' ? 0.25 : 0.14);
+      gl.uniform3fv(uOrbit.uColor, col);
+      gl.uniform1f(uOrbit.uAlpha, alpha);
+      gl.bindBuffer(gl.ARRAY_BUFFER, p._orbitBuf.buf);
+      gl.vertexAttribPointer(locO, 3, gl.FLOAT, false, 0, 0);
+      gl.drawArrays(gl.LINE_STRIP, 0, p._orbitBuf.count);
+    });
+
+    // 2. Asteroid belt particles
+    gl.useProgram(progAst);
+    gl.uniformMatrix4fv(uAst.uVP, false, vp);
+    gl.uniform1f(uAst.uAngleOffset, simTime * 0.045);
+    gl.uniform1f(uAst.uPixelRatio, dpr);
+    gl.uniform3fv(uAst.uCamFwd, camFwd);
+    gl.uniform1f(uAst.uSide, side);
+
+    const aP = gl.getAttribLocation(progAst, 'aPos');
+    const aS = gl.getAttribLocation(progAst, 'aSize');
+    const aD = gl.getAttribLocation(progAst, 'aSeed');
+    gl.bindBuffer(gl.ARRAY_BUFFER, astPosBuf);
+    gl.enableVertexAttribArray(aP);
+    gl.vertexAttribPointer(aP, 3, gl.FLOAT, false, 0, 0);
+    gl.bindBuffer(gl.ARRAY_BUFFER, astSizeBuf);
+    gl.enableVertexAttribArray(aS);
+    gl.vertexAttribPointer(aS, 1, gl.FLOAT, false, 0, 0);
+    gl.bindBuffer(gl.ARRAY_BUFFER, astSeedBuf);
+    gl.enableVertexAttribArray(aD);
+    gl.vertexAttribPointer(aD, 1, gl.FLOAT, false, 0, 0);
+
+    gl.blendFunc(gl.SRC_ALPHA, gl.ONE);
+    gl.drawArrays(gl.POINTS, 0, AST_COUNT);
+    gl.depthMask(true);
+  }
+
+  function renderPlanetGroup(p, pos, vp, camPos) {
+    // 1. Opaque planet body
+    gl.disable(gl.BLEND);
+    gl.enable(gl.DEPTH_TEST);
+    gl.depthMask(true);
+    gl.enable(gl.CULL_FACE);
+    gl.cullFace(gl.BACK);
+
+    const spin = simTime * p.spinSpeed;
+    const planetModel = mat4Model(pos, p.ringTiltX || 0.12, spin, p.ringTiltZ || 0.0, p.radius);
+
+    gl.useProgram(progPlanet);
+    gl.uniformMatrix4fv(uPlanet.uModel, false, planetModel);
+    gl.uniformMatrix4fv(uPlanet.uVP, false, vp);
+    gl.uniform3fv(uPlanet.uCamPos, camPos);
+    gl.uniform1f(uPlanet.uTime, simTime);
+    gl.uniform1i(uPlanet.uKind, p.kind);
+    gl.uniform3fv(uPlanet.uAtmoColor, p.atmoColor);
+    gl.uniform1f(uPlanet.uAtmoStrength, p.atmoStrength);
+    gl.uniform3fv(uPlanet.uMoonColor, [0.75, 0.75, 0.75]);
+    drawSphereMesh(progPlanet, sphereHi);
+
+    // 2. Moons
+    p.moons.forEach(m => {
+      const ma = m.angle + simTime * m.speed;
+      const mx = pos[0] + Math.cos(ma) * m.dist;
+      const mz = pos[2] + Math.sin(ma) * m.dist;
+      const my = pos[1] + Math.sin(ma) * m.dist * m.tilt;
+      const mModel = mat4Model([mx, my, mz], 0.1, ma * 0.6, 0, m.radius);
+      gl.uniformMatrix4fv(uPlanet.uModel, false, mModel);
+      gl.uniform1i(uPlanet.uKind, 5);
+      gl.uniform3fv(uPlanet.uAtmoColor, [0.4, 0.5, 0.65]);
+      gl.uniform1f(uPlanet.uAtmoStrength, 0.18);
+      gl.uniform3fv(uPlanet.uMoonColor, m.color);
+      drawSphereMesh(progPlanet, sphereLo);
+    });
+
+    // 3. Moving cloud layer
+    if (p.hasClouds) {
+      gl.enable(gl.BLEND);
+      gl.blendFunc(gl.SRC_ALPHA, gl.ONE_MINUS_SRC_ALPHA);
+      gl.depthMask(false);
+      const cModel = mat4Model(pos, p.ringTiltX || 0.12, spin * 1.1, p.ringTiltZ || 0.0, p.radius * 1.028);
+      gl.useProgram(progCloud);
+      gl.uniformMatrix4fv(uCloud.uModel, false, cModel);
+      gl.uniformMatrix4fv(uCloud.uVP, false, vp);
+      gl.uniform3fv(uCloud.uCamPos, camPos);
+      gl.uniform1f(uCloud.uTime, simTime);
+      gl.uniform3fv(uCloud.uCloudColor, p.cloudColor);
+      gl.uniform1f(uCloud.uCloudOpacity, p.cloudOpacity);
+      gl.uniform1f(uCloud.uCloudSpeed, p.cloudSpeed);
+      drawSphereMesh(progCloud, sphereHi);
+    }
+
+    // 4. Outer glowing Fresnel atmosphere halo (front-face culled back sphere)
+    gl.enable(gl.BLEND);
+    gl.blendFunc(gl.SRC_ALPHA, gl.ONE);
+    gl.depthMask(false);
+    gl.cullFace(gl.FRONT);
+    const aModel = mat4Model(pos, 0, 0, 0, p.radius * 1.17);
+    gl.useProgram(progAtmo);
+    gl.uniformMatrix4fv(uAtmo.uModel, false, aModel);
+    gl.uniformMatrix4fv(uAtmo.uVP, false, vp);
+    gl.uniform3fv(uAtmo.uCamPos, camPos);
+    gl.uniform3fv(uAtmo.uAtmoColor, p.atmoColor);
+    gl.uniform1f(uAtmo.uAtmoStrength, p.atmoStrength * 0.92);
+    drawSphereMesh(progAtmo, sphereLo);
+    gl.cullFace(gl.BACK);
+
+    // 5. Planetary Ring System (if present)
+    if (p.hasRing) {
+      gl.disable(gl.CULL_FACE);
+      gl.enable(gl.BLEND);
+      gl.blendFunc(gl.SRC_ALPHA, gl.ONE_MINUS_SRC_ALPHA);
+      gl.depthMask(false);
+      const rModel = mat4Model(pos, p.ringTiltX, 0, p.ringTiltZ, 1.0);
+      gl.useProgram(progRing);
+      gl.uniformMatrix4fv(uRing.uModel, false, rModel);
+      gl.uniformMatrix4fv(uRing.uVP, false, vp);
+      gl.uniform1f(uRing.uInnerR, p.ringInner);
+      gl.uniform1f(uRing.uOuterR, p.ringOuter);
+      gl.uniform3fv(uRing.uColorA, p.ringColorA);
+      gl.uniform3fv(uRing.uColorB, p.ringColorB);
+      gl.uniform3fv(uRing.uPlanetCenter, pos);
+      gl.uniform1f(uRing.uPlanetRadius, p.radius);
+      const rLoc = gl.getAttribLocation(progRing, 'aPos');
+      gl.bindBuffer(gl.ARRAY_BUFFER, p._ringMesh.buf);
+      gl.enableVertexAttribArray(rLoc);
+      gl.vertexAttribPointer(rLoc, 3, gl.FLOAT, false, 0, 0);
+      gl.drawArrays(gl.TRIANGLE_STRIP, 0, p._ringMesh.count);
+      gl.enable(gl.CULL_FACE);
+    }
+
+    gl.depthMask(true);
+    gl.disable(gl.BLEND);
+  }
+
+  /* =========================================================
+     8. MAIN ANIMATION LOOP
+     ========================================================= */
+  let lastNow = performance.now();
+  let cardShiftX = 0;
+  let cardShiftY = 0;
+
+  function frame(now) {
+    requestAnimationFrame(frame);
+    const dt = Math.min(0.05, (now - lastNow) * 0.001);
+    lastNow = now;
+
+    if (!paused) {
+      simTime += dt * SPEEDS[speedIdx];
+    }
+
+    // Advance planet positions
+    let desiredTarget = [0, 0, 0];
+    PLANETS.forEach((p, idx) => {
+      if (!paused) p.angle += dt * p.orbitSpeed * SPEEDS[speedIdx] * 0.55;
+      const pos = planetPositionAt(p, p.angle);
+      lastPlanetPositions[idx] = pos;
+      if (activeTargetId === p.id) {
+        desiredTarget = pos;
+      }
+    });
+
+    // Smooth camera tracking & cinematic easing
+    const targetLerp = 1.0 - Math.exp(-dt * (isTransitioning ? 5.2 : 8.5));
+    const orbitLerp = 1.0 - Math.exp(-dt * (isTransitioning ? 4.6 : 10.0));
+    camTarget = v3.lerp(camTarget, desiredTarget, targetLerp);
+    camYaw += (goalYaw - camYaw) * orbitLerp;
+    camPitch += (goalPitch - camPitch) * orbitLerp;
+    camDist += (goalDist - camDist) * orbitLerp;
+
+    const cardOpen = infoCard.classList.contains('visible') && !hud.classList.contains('ui-hidden');
+    const goalShiftX = (cardOpen && width >= 720) ? 0.145 : 0.0;
+    const goalShiftY = (cardOpen && width < 720) ? -0.155 : 0.0;
+    const shiftLerp = 1.0 - Math.exp(-dt * 4.5);
+    cardShiftX += (goalShiftX - cardShiftX) * shiftLerp;
+    cardShiftY += (goalShiftY - cardShiftY) * shiftLerp;
+
+    if (isTransitioning &&
+      Math.abs(goalYaw - camYaw) < 0.01 &&
+      Math.abs(goalPitch - camPitch) < 0.01 &&
+      Math.abs(goalDist - camDist) < 0.15) {
+      isTransitioning = false;
+    }
+
+    // Compute camera world position and basis vectors
+    const cosP = Math.cos(camPitch);
+    const camOffset = [
+      Math.sin(camYaw) * cosP * camDist,
+      Math.sin(camPitch) * camDist,
+      Math.cos(camYaw) * cosP * camDist
+    ];
+    const baseCamPos = v3.add(camTarget, camOffset);
+    const baseFwd = v3.norm(v3.sub(camTarget, baseCamPos));
+    const worldUp = [0, 1, 0];
+    const camRight = v3.norm(v3.cross(baseFwd, worldUp));
+    const camUp = v3.cross(camRight, baseFwd);
+    const camFwd = baseFwd;
+
+    const screenPan = v3.add(
+      v3.scale(camRight, camDist * cardShiftX),
+      v3.scale(camUp, camDist * cardShiftY)
+    );
+    const camPos = v3.add(baseCamPos, screenPan);
+    const viewTarget = v3.add(camTarget, screenPan);
+
+    const fov = (46 * Math.PI) / 180;
+    const tanHalfFov = Math.tan(fov * 0.5);
+    const aspect = width / Math.max(height, 1);
+
+    const proj = mat4Perspective(fov, aspect, 0.2, 420);
+    const view = mat4LookAt(camPos, viewTarget, worldUp);
+    const vp = mat4Mul(proj, view);
+    lastVP = vp;
+
+    // Clear color + depth
+    gl.clearColor(0.008, 0.011, 0.022, 1.0);
+    gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT);
+
+    // ----- LAYER 0: Sky Starfield + Nebula -----
+    gl.disable(gl.DEPTH_TEST);
+    gl.depthMask(false);
+    gl.disable(gl.BLEND);
+    gl.disable(gl.CULL_FACE);
+
+    gl.useProgram(progSky);
+    gl.uniform3fv(uSky.uCamRight, camRight);
+    gl.uniform3fv(uSky.uCamUp, camUp);
+    gl.uniform3fv(uSky.uCamFwd, camFwd);
+    gl.uniform1f(uSky.uTanHalfFov, tanHalfFov);
+    gl.uniform1f(uSky.uAspect, aspect);
+    gl.uniform1f(uSky.uTime, simTime);
+    bindQuad(progSky);
+    gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4);
+
+    // Partition planets behind vs in front of black hole plane
+    const backPlanets = [];
+    const frontPlanets = [];
+    PLANETS.forEach((p, idx) => {
+      const pos = lastPlanetPositions[idx];
+      const d = v3.dot(pos, camFwd);
+      if (d > 0.0) backPlanets.push({ p, pos, d });
+      else frontPlanets.push({ p, pos, d });
+    });
+    backPlanets.sort((a, b) => b.d - a.d);
+    frontPlanets.sort((a, b) => b.d - a.d);
+
+    // ----- LAYER 1: Orbits, Belt & Planets BEHIND Black Hole -----
+    renderOrbitsAndBelt(-1.0, vp, camFwd);
+    gl.clear(gl.DEPTH_BUFFER_BIT);
+    backPlanets.forEach(item => renderPlanetGroup(item.p, item.pos, vp, camPos));
+
+    // ----- LAYER 2: Raymarched Gargantua Black Hole + Accretion Disk -----
+    gl.disable(gl.DEPTH_TEST);
+    gl.depthMask(false);
+    gl.disable(gl.CULL_FACE);
+    gl.enable(gl.BLEND);
+    gl.blendFunc(gl.ONE, gl.ONE_MINUS_SRC_ALPHA);
+
+    gl.useProgram(progBH);
+    gl.uniform3fv(uBH.uCamPos, camPos);
+    gl.uniform3fv(uBH.uCamRight, camRight);
+    gl.uniform3fv(uBH.uCamUp, camUp);
+    gl.uniform3fv(uBH.uCamFwd, camFwd);
+    gl.uniform1f(uBH.uTanHalfFov, tanHalfFov);
+    gl.uniform1f(uBH.uAspect, aspect);
+    gl.uniform1f(uBH.uTime, simTime);
+    bindQuad(progBH);
+    gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4);
+
+    // ----- LAYER 3: Orbits, Belt & Planets IN FRONT of Black Hole -----
+    renderOrbitsAndBelt(1.0, vp, camFwd);
+    gl.clear(gl.DEPTH_BUFFER_BIT);
+    frontPlanets.forEach(item => renderPlanetGroup(item.p, item.pos, vp, camPos));
+
+    // ----- UPDATE PROJECTED 3D LABELS -----
+    if (showLabels && !hud.classList.contains('ui-hidden')) {
+      PLANETS.forEach((p, idx) => {
+        const tag = planetTagEls[idx];
+        const pos = lastPlanetPositions[idx];
+        const topPos = [pos[0], pos[1] + p.radius * 1.18, pos[2]];
+        const sp = projectToScreen(topPos, vp, width, height);
+        const showThis = sp && sp.x > 16 && sp.x < width - 16 && sp.y > 54 && sp.y < height - 70;
+        if (showThis) {
+          tag.style.left = sp.x + 'px';
+          tag.style.top = sp.y + 'px';
+          tag.style.opacity = activeTargetId === p.id ? '1' : '0.84';
+          tag.classList.toggle('active-tag', activeTargetId === p.id);
+        } else {
+          tag.style.opacity = '0';
+          tag.style.pointerEvents = 'none';
+        }
+        if (showThis) tag.style.pointerEvents = 'auto';
+      });
+
+      const bhSp = projectToScreen([0, 4.9, 0], vp, width, height);
+      const showBh = bhSp && (activeTargetId === 'overview') &&
+        bhSp.x > 24 && bhSp.x < width - 24 && bhSp.y > 58 && bhSp.y < height - 78;
+      if (showBh) {
+        bhTag.style.left = bhSp.x + 'px';
+        bhTag.style.top = bhSp.y + 'px';
+        bhTag.style.opacity = '0.86';
+        bhTag.style.pointerEvents = 'auto';
+      } else {
+        bhTag.style.opacity = '0';
+        bhTag.style.pointerEvents = 'none';
+      }
+    }
+  }
+
+  // Initial Overview frame sizing
+  camDist = goalDist = defaultOverviewDist();
+  requestAnimationFrame(frame);
+})();
+</script>
+</body>
+</html>
