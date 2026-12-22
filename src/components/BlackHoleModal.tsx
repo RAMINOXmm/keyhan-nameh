@@ -19,6 +19,8 @@ export function BlackHoleModal({ open, title, onClose }: BlackHoleModalProps) {
 
   if (!open) return null;
 
+  const embeddedSimHtml = (window as unknown as { __BH_SIM_HTML__?: string }).__BH_SIM_HTML__;
+
   return (
     <div className="sim-modal" role="dialog" aria-modal="true" aria-label="شبیه‌ساز سه‌بعدی سیاهچاله">
       <div className="sim-modal-bar">
@@ -30,11 +32,19 @@ export function BlackHoleModal({ open, title, onClose }: BlackHoleModalProps) {
           <span>بستن</span>
         </button>
       </div>
-      <iframe
-        className="sim-iframe"
-        src="/blackhole-sim.html"
-        title="کاوشگر سه‌بعدی منظومه گارگانتوآ"
-      />
+      {embeddedSimHtml ? (
+        <iframe
+          className="sim-iframe"
+          srcDoc={embeddedSimHtml}
+          title="کاوشگر سه‌بعدی منظومه گارگانتوآ"
+        />
+      ) : (
+        <iframe
+          className="sim-iframe"
+          src="/blackhole-sim.html"
+          title="کاوشگر سه‌بعدی منظومه گارگانتوآ"
+        />
+      )}
     </div>
   );
 }
