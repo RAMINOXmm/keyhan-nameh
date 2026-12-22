@@ -60,7 +60,7 @@ export const COSMIC_STATS_2026 = [
   {
     value: '۲۶',
     label: 'سیاهچاله خفته راه شیری',
-    note: 'Gaia DR4 — ۲ دسامبر ۲۰۲۶',
+    note: 'آرشیو Gaia DR4 • دسامبر ۲۰۲۶',
   },
   {
     value: '۲.۸ میلیارد',

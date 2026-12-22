@@ -19,25 +19,25 @@ export function formatLightTravel(lightYears: number): string {
   if (lightYears <= 0) return 'کمتر از ۱ ثانیه';
   if (lightYears < 0.000001) {
     const secs = lightYears * 31557600;
-    return `${formatFaNumber(Math.max(0.1, secs), 1)} ثانیه نوری`;
+    return `${formatFaNumber(Math.max(0.1, secs), 1)} ثانیه`;
   }
   if (lightYears < 0.001) {
     const mins = lightYears * 525960;
-    if (mins < 60) return `${formatFaNumber(mins, 1)} دقیقه نوری`;
+    if (mins < 60) return `${formatFaNumber(mins, 1)} دقیقه`;
     const hours = mins / 60;
-    return `${formatFaNumber(hours, 1)} ساعت نوری`;
+    return `${formatFaNumber(hours, 1)} ساعت`;
   }
   if (lightYears < 1) {
     const days = lightYears * 365.25;
-    return `${formatFaNumber(days, 0)} روز نوری`;
+    return `${formatFaNumber(days, 0)} روز`;
   }
   if (lightYears >= 1_000_000_000) {
-    return `${formatFaNumber(lightYears / 1_000_000_000, 2)} میلیارد سال نوری`;
+    return `${formatFaNumber(lightYears / 1_000_000_000, 2)} میلیارد سال`;
   }
   if (lightYears >= 1_000_000) {
-    return `${formatFaNumber(lightYears / 1_000_000, 2)} میلیون سال نوری`;
+    return `${formatFaNumber(lightYears / 1_000_000, 2)} میلیون سال`;
   }
-  return `${formatFaNumber(lightYears, lightYears < 10 ? 2 : 0)} سال نوری`;
+  return `${formatFaNumber(lightYears, lightYears < 10 ? 2 : 0)} سال`;
 }
 
 export function formatSpacecraftTravel(lightYears: number): string {
