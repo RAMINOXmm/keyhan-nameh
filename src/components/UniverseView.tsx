@@ -189,99 +189,100 @@ export function UniverseView({
     return () => window.clearTimeout(timer);
   }, [isInitializing]);
 
-  // Mount / unmount the Three.js UniverseEngine AFTER yielding one paint frame so Android paints the loading UI immediately
+  // Mount / unmount the Three.js UniverseEngine after yielding one paint tick via setTimeout (works even if rAF is throttled in WebView)
   useEffect(() => {
     const container = hostRef.current;
     if (!container) return;
 
     const startId = initialMountTargetRef.current;
     let cancelled = false;
-    let outerRaf = 0;
-    let innerRaf = 0;
-    let startTimer = 0;
-
-    outerRaf = requestAnimationFrame(() => {
+    const startTimer = window.setTimeout(() => {
       if (cancelled) return;
-      startTimer = window.setTimeout(() => {
-        if (cancelled) return;
-        try {
-          const engine = new UniverseEngine(
-            container,
-            {
-              onSelect: (id: string | null) => {
-                if (cancelled) return;
-                if (id && OBJECTS_BY_ID.has(id)) {
-                  initialMountTargetRef.current = id;
-                  setDismissedObjectId(null);
-                  setCardExpanded(!isCompactMobile());
-                  dismissHint();
+      let engine: UniverseEngine | null = null;
+      try {
+        engine = new UniverseEngine(
+          container,
+          {
+            onSelect: (id: string | null) => {
+              if (cancelled) return;
+              if (id && OBJECTS_BY_ID.has(id)) {
+                initialMountTargetRef.current = id;
+                setDismissedObjectId(null);
+                setCardExpanded(!isCompactMobile());
+                dismissHint();
+                try {
                   onObjectChangeRef.current?.(id);
-                } else if (id === null) {
-                  initialMountTargetRef.current = null;
-                  onObjectChangeRef.current?.(null);
+                } catch {
+                  // ignore host history errors
                 }
-              },
-              onStateChange: (snap: UniverseSnapshot) => {
-                if (cancelled) return;
-                setSnapshot((prev) => {
-                  const nextZoom = isDraggingSliderRef.current ? prev.zoomLevel : snap.zoomLevel;
-                  if (
-                    prev.activeObjectId === snap.activeObjectId &&
-                    prev.activeTier === snap.activeTier &&
-                    Math.round(prev.zoomLevel) === Math.round(nextZoom) &&
-                    prev.distanceLabel === snap.distanceLabel &&
-                    prev.isPaused === snap.isPaused &&
-                    prev.speed === snap.speed &&
-                    prev.showLabels === snap.showLabels
-                  ) {
-                    return prev;
-                  }
-                  return { ...snap, zoomLevel: nextZoom };
-                });
-              },
-              onLabelsUpdate: (nextLabels: ProjectedLabel[]) => {
-                if (cancelled) return;
-                labelsListenerRef.current?.(nextLabels);
-              },
-              onContextError: (msg: string) => {
-                if (cancelled) return;
-                setIsInitializing(false);
-                setContextError(msg);
-              },
+              } else if (id === null) {
+                initialMountTargetRef.current = null;
+                try {
+                  onObjectChangeRef.current?.(null);
+                } catch {
+                  // ignore host history errors
+                }
+              }
             },
-            startId
-          );
-
-          if (cancelled) {
-            engine.dispose();
-            return;
-          }
-
-          engineRef.current = engine;
-          setSnapshot(engine.getSnapshot());
-          if (startId && OBJECTS_BY_ID.has(startId)) {
-            onObjectChangeRef.current?.(startId);
-          }
-
-          innerRaf = requestAnimationFrame(() => {
-            if (!cancelled) {
+            onStateChange: (snap: UniverseSnapshot) => {
+              if (cancelled) return;
+              setSnapshot((prev) => {
+                const nextZoom = isDraggingSliderRef.current ? prev.zoomLevel : snap.zoomLevel;
+                if (
+                  prev.activeObjectId === snap.activeObjectId &&
+                  prev.activeTier === snap.activeTier &&
+                  Math.round(prev.zoomLevel) === Math.round(nextZoom) &&
+                  prev.distanceLabel === snap.distanceLabel &&
+                  prev.isPaused === snap.isPaused &&
+                  prev.speed === snap.speed &&
+                  prev.showLabels === snap.showLabels
+                ) {
+                  return prev;
+                }
+                return { ...snap, zoomLevel: nextZoom };
+              });
+            },
+            onLabelsUpdate: (nextLabels: ProjectedLabel[]) => {
+              if (cancelled) return;
+              labelsListenerRef.current?.(nextLabels);
+            },
+            onContextError: (msg: string) => {
+              if (cancelled) return;
               setIsInitializing(false);
-            }
-          });
-        } catch (err) {
-          if (cancelled) return;
-          const msg = err instanceof Error ? err.message : 'خطا در راه‌اندازی WebGL';
-          setIsInitializing(false);
-          setContextError(msg);
+              setContextError(msg);
+            },
+          },
+          startId
+        );
+      } catch (err) {
+        if (cancelled) return;
+        const msg = err instanceof Error ? err.message : 'خطا در راه‌اندازی WebGL';
+        setIsInitializing(false);
+        setContextError(msg);
+        return;
+      }
+
+      if (cancelled) {
+        engine.dispose();
+        return;
+      }
+
+      engineRef.current = engine;
+      setSnapshot(engine.getSnapshot());
+      setIsInitializing(false);
+
+      if (startId && OBJECTS_BY_ID.has(startId)) {
+        try {
+          onObjectChangeRef.current?.(startId);
+        } catch {
+          // ignore host history errors
         }
-      }, 16);
-    });
+      }
+    }, 24);
 
     return () => {
       cancelled = true;
-      if (outerRaf) cancelAnimationFrame(outerRaf);
-      if (innerRaf) cancelAnimationFrame(innerRaf);
-      if (startTimer) window.clearTimeout(startTimer);
+      window.clearTimeout(startTimer);
       if (engineRef.current) {
         engineRef.current.dispose();
         engineRef.current = null;

@@ -29,6 +29,42 @@ function loadBookmarks(): Set<string> {
   return new Set();
 }
 
+function safeScrollTop(): void {
+  try {
+    window.scrollTo(0, 0);
+  } catch {
+    // ignore scroll errors in restricted WebViews
+  }
+}
+
+function safePushHash(hash: string): void {
+  const target = hash.startsWith('#') ? hash : `#${hash}`;
+  try {
+    if (window.location.hash !== target) {
+      window.history.pushState(null, '', target);
+    }
+  } catch {
+    try {
+      if (window.location.hash !== target) {
+        window.location.hash = target.slice(1);
+      }
+    } catch {
+      // ignore opaque-origin / sandboxed WebView restrictions; React state handles navigation
+    }
+  }
+}
+
+function safeReplaceHash(hash: string): void {
+  const target = hash.startsWith('#') ? hash : `#${hash}`;
+  try {
+    if (window.location.hash !== target) {
+      window.history.replaceState(null, '', target);
+    }
+  } catch {
+    // ignore opaque-origin / sandboxed WebView restrictions
+  }
+}
+
 export default function App() {
   const [activeTab, setActiveTab] = useState<RouteTab>('home');
   const [selectedObjectId, setSelectedObjectId] = useState<string | null>(null);
@@ -46,12 +82,17 @@ export default function App() {
   // Sync with browser hash for bookmarkable routes & back/forward navigation
   useEffect(() => {
     const applyHash = () => {
-      const h = window.location.hash.replace(/^#/, '');
+      let h = '';
+      try {
+        h = window.location.hash.replace(/^#/, '');
+      } catch {
+        return;
+      }
       if (h.startsWith('object/')) {
         const id = h.slice('object/'.length);
         if (OBJECTS_BY_ID.has(id)) {
           setSelectedObjectId(id);
-          window.scrollTo({ top: 0 });
+          safeScrollTop();
           return;
         }
       }
@@ -64,7 +105,7 @@ export default function App() {
         if (validId) {
           lastUniverseObjectRef.current = validId;
         }
-        window.scrollTo({ top: 0 });
+        safeScrollTop();
         return;
       }
       setSelectedObjectId(null);
@@ -72,7 +113,7 @@ export default function App() {
         setActiveTab(h);
         returnTargetRef.current = { tab: h, objectId: null };
       }
-      window.scrollTo({ top: 0 });
+      safeScrollTop();
     };
     applyHash();
     window.addEventListener('hashchange', applyHash);
@@ -95,20 +136,15 @@ export default function App() {
       setSelectedObjectId(null);
       setActiveTab('universe');
       setUniverseTargetId(null);
-      if (window.location.hash !== '#universe') {
-        window.history.pushState(null, '', '#universe');
-      }
-      window.scrollTo({ top: 0, behavior: 'instant' as ScrollBehavior });
+      safePushHash('#universe');
+      safeScrollTop();
       return;
     }
     returnTargetRef.current = { tab, objectId: null };
     setSelectedObjectId(null);
     setActiveTab(tab);
-    const nextHash = `#${tab}`;
-    if (window.location.hash !== nextHash) {
-      window.history.pushState(null, '', nextHash);
-    }
-    window.scrollTo({ top: 0, behavior: 'instant' as ScrollBehavior });
+    safePushHash(`#${tab}`);
+    safeScrollTop();
   }, [activeTab, selectedObjectId]);
 
   const openUniverse = useCallback((objectId?: string) => {
@@ -125,11 +161,8 @@ export default function App() {
     setSelectedObjectId(null);
     setUniverseTargetId(validId);
     setActiveTab('universe');
-    const nextHash = validId ? `#universe/${validId}` : '#universe';
-    if (window.location.hash !== nextHash) {
-      window.history.pushState(null, '', nextHash);
-    }
-    window.scrollTo({ top: 0, behavior: 'instant' as ScrollBehavior });
+    safePushHash(validId ? `#universe/${validId}` : '#universe');
+    safeScrollTop();
   }, [activeTab, selectedObjectId]);
 
   const exitUniverse = useCallback(() => {
@@ -137,22 +170,19 @@ export default function App() {
     if (prev.objectId && OBJECTS_BY_ID.has(prev.objectId)) {
       setActiveTab(prev.tab);
       setSelectedObjectId(prev.objectId);
-      window.location.hash = `object/${prev.objectId}`;
-      window.scrollTo({ top: 0 });
+      safePushHash(`#object/${prev.objectId}`);
+      safeScrollTop();
       return;
     }
     setSelectedObjectId(null);
     setActiveTab(prev.tab);
-    window.location.hash = prev.tab;
-    window.scrollTo({ top: 0 });
+    safePushHash(`#${prev.tab}`);
+    safeScrollTop();
   }, []);
 
   const handleUniverseObjectChange = useCallback((id: string | null) => {
     lastUniverseObjectRef.current = id;
-    const targetHash = id && OBJECTS_BY_ID.has(id) ? `#universe/${id}` : '#universe';
-    if (window.location.hash !== targetHash) {
-      window.history.replaceState(null, '', targetHash);
-    }
+    safeReplaceHash(id && OBJECTS_BY_ID.has(id) ? `#universe/${id}` : '#universe');
   }, []);
 
   const openCategory = useCallback((cat: CategoryId) => {
@@ -160,8 +190,8 @@ export default function App() {
     returnTargetRef.current = { tab: 'explore', objectId: null };
     setSelectedObjectId(null);
     setActiveTab('explore');
-    window.location.hash = 'explore';
-    window.scrollTo({ top: 0 });
+    safePushHash('#explore');
+    safeScrollTop();
   }, []);
 
   const openBookmarks = useCallback(() => {
@@ -169,15 +199,15 @@ export default function App() {
     returnTargetRef.current = { tab: 'explore', objectId: null };
     setSelectedObjectId(null);
     setActiveTab('explore');
-    window.location.hash = 'explore';
-    window.scrollTo({ top: 0 });
+    safePushHash('#explore');
+    safeScrollTop();
   }, []);
 
   const selectObject = useCallback((id: string) => {
     if (!OBJECTS_BY_ID.has(id)) return;
     setSelectedObjectId(id);
-    window.location.hash = `object/${id}`;
-    window.scrollTo({ top: 0 });
+    safePushHash(`#object/${id}`);
+    safeScrollTop();
   }, []);
 
   const handleBackFromDetail = useCallback(() => {
@@ -185,11 +215,11 @@ export default function App() {
     if (activeTab === 'universe') {
       const targetId = lastUniverseObjectRef.current;
       setUniverseTargetId(targetId && OBJECTS_BY_ID.has(targetId) ? targetId : null);
-      window.location.hash = targetId ? `universe/${targetId}` : 'universe';
+      safePushHash(targetId ? `#universe/${targetId}` : '#universe');
     } else {
-      window.location.hash = activeTab;
+      safePushHash(`#${activeTab}`);
     }
-    window.scrollTo({ top: 0 });
+    safeScrollTop();
   }, [activeTab]);
 
   const toggleBookmark = useCallback((id: string) => {
