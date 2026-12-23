@@ -76,11 +76,16 @@ export default function App() {
     };
     applyHash();
     window.addEventListener('hashchange', applyHash);
-    return () => window.removeEventListener('hashchange', applyHash);
+    window.addEventListener('popstate', applyHash);
+    return () => {
+      window.removeEventListener('hashchange', applyHash);
+      window.removeEventListener('popstate', applyHash);
+    };
   }, []);
 
   const navigate = useCallback((tab: RouteTab) => {
     if (tab === 'universe') {
+      if (activeTab === 'universe' && !selectedObjectId) return;
       if (activeTab !== 'universe') {
         returnTargetRef.current = {
           tab: activeTab,
@@ -90,14 +95,19 @@ export default function App() {
       setSelectedObjectId(null);
       setActiveTab('universe');
       setUniverseTargetId(null);
-      window.location.hash = 'universe';
+      if (window.location.hash !== '#universe') {
+        window.history.pushState(null, '', '#universe');
+      }
       window.scrollTo({ top: 0, behavior: 'instant' as ScrollBehavior });
       return;
     }
     returnTargetRef.current = { tab, objectId: null };
     setSelectedObjectId(null);
     setActiveTab(tab);
-    window.location.hash = tab;
+    const nextHash = `#${tab}`;
+    if (window.location.hash !== nextHash) {
+      window.history.pushState(null, '', nextHash);
+    }
     window.scrollTo({ top: 0, behavior: 'instant' as ScrollBehavior });
   }, [activeTab, selectedObjectId]);
 
@@ -115,7 +125,10 @@ export default function App() {
     setSelectedObjectId(null);
     setUniverseTargetId(validId);
     setActiveTab('universe');
-    window.location.hash = validId ? `universe/${validId}` : 'universe';
+    const nextHash = validId ? `#universe/${validId}` : '#universe';
+    if (window.location.hash !== nextHash) {
+      window.history.pushState(null, '', nextHash);
+    }
     window.scrollTo({ top: 0, behavior: 'instant' as ScrollBehavior });
   }, [activeTab, selectedObjectId]);
 

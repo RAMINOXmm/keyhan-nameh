@@ -30,8 +30,10 @@ const BASE_DESKTOP_FOV = 50;
 
 const TAP_MAX_MOVE_PX = 8;
 const TAP_MAX_DURATION_MS = 320;
-const LABEL_UPDATE_INTERVAL = 2; // every 2 frames for silky projected labels
-const SNAPSHOT_THROTTLE_MS = 45;
+const LABEL_THROTTLE_MS_DESKTOP = 95;
+const LABEL_THROTTLE_MS_MOBILE = 135;
+const SNAPSHOT_THROTTLE_MS = 115;
+const BUILD_CHUNK_BUDGET_MS = 8;
 
 /**
  * Piecewise exponential mapping between continuous UI zoom (0..100) and camera distance.
@@ -459,10 +461,19 @@ export class UniverseEngine {
   private controls: OrbitControls | null = null;
 
   private readonly deepStarfield: THREE.Group;
-  private readonly milkyWay: MilkyWayVisual;
-  private readonly solarOrbitLines: THREE.Group;
+  private milkyWay: MilkyWayVisual | null = null;
+  private solarOrbitLines: THREE.Group | null = null;
   private readonly orbitLineBindings: OrbitLineBinding[] = [];
   private asteroidBelt: THREE.Object3D | null = null;
+
+  private readonly isMobileDevice: boolean;
+  private readonly maxAnisotropy: number;
+  private readonly buildQueue: Array<
+    { kind: 'node'; node: UniverseNode } | { kind: 'orbits' } | { kind: 'milky-way' }
+  > = [];
+  private buildTimerId: number | null = null;
+  private orbitLinesBuilt = false;
+  private milkyWayBuilt = false;
 
   private readonly nodeRuntimes: NodeRuntime[] = [];
   private readonly runtimeMap = new Map<string, NodeRuntime>();
@@ -483,8 +494,10 @@ export class UniverseEngine {
   private lastFrameMs = 0;
   private simTime = 0;
   private visualTime = 0;
-  private frameCount = 0;
   private lastSnapshotEmitMs = 0;
+  private lastSnapshotSig = '';
+  private lastLabelEmitMs = 0;
+  private lastLabelsSig = '';
 
   private isPaused = false;
   private speed = 1;
@@ -533,6 +546,14 @@ export class UniverseEngine {
     this.viewportHeight = Math.max(container.clientHeight || window.innerHeight, 1);
     const aspect = this.viewportWidth / this.viewportHeight;
 
+    const minWinDim = Math.min(
+      window.innerWidth || this.viewportWidth,
+      window.innerHeight || this.viewportHeight
+    );
+    this.isMobileDevice =
+      this.viewportWidth < 768 ||
+      (typeof navigator !== 'undefined' && navigator.maxTouchPoints > 1 && minWinDim < 900);
+
     this.scene = new THREE.Scene();
     this.scene.background = new THREE.Color('#04070d');
 
@@ -560,13 +581,14 @@ export class UniverseEngine {
     this.boundControlsStart = this.handleControlsStart.bind(this);
     this.boundWindowResize = this.handleResize.bind(this);
 
-    // Initialize WebGL renderer safely
+    // Initialize WebGL renderer safely with Android-friendly settings
     let renderer: THREE.WebGLRenderer;
     try {
       renderer = new THREE.WebGLRenderer({
-        antialias: true,
+        antialias: !this.isMobileDevice,
         alpha: false,
-        powerPreference: 'high-performance',
+        powerPreference: this.isMobileDevice ? 'default' : 'high-performance',
+        stencil: false,
       });
     } catch (err) {
       const msg =
@@ -581,7 +603,7 @@ export class UniverseEngine {
     renderer.outputColorSpace = THREE.SRGBColorSpace;
     renderer.toneMapping = THREE.ACESFilmicToneMapping;
     renderer.toneMappingExposure = 1.08;
-    const dprCap = this.viewportWidth < 640 ? 1.5 : 2;
+    const dprCap = this.isMobileDevice ? 1.25 : 2;
     renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, dprCap));
     renderer.setSize(this.viewportWidth, this.viewportHeight);
     renderer.domElement.style.display = 'block';
@@ -590,7 +612,9 @@ export class UniverseEngine {
     renderer.domElement.style.touchAction = 'none';
     this.container.appendChild(renderer.domElement);
 
-    const maxAnisotropy = Math.min(renderer.capabilities.getMaxAnisotropy() || 4, 8);
+    this.maxAnisotropy = this.isMobileDevice
+      ? 1
+      : Math.min(renderer.capabilities.getMaxAnisotropy() || 4, 4);
 
     // OrbitControls tuned for smooth multi-scale navigation
     const controls = new OrbitControls(this.camera, renderer.domElement);
@@ -618,79 +642,27 @@ export class UniverseEngine {
     const ambientLight = new THREE.AmbientLight('#71829a', 0.3);
     this.scene.add(ambientLight);
 
-    // Deep sky background, 24k-particle Milky Way galaxy, and Solar System orbits + Asteroid Belt
+    // Fast sky starfield renders immediately on frame 0
     this.deepStarfield = createDeepStarfield();
     this.scene.add(this.deepStarfield);
 
-    this.milkyWay = createMilkyWayGalaxy([
-      GALACTIC_CENTER.x,
-      GALACTIC_CENTER.y,
-      GALACTIC_CENTER.z,
-    ]);
-    this.scene.add(this.milkyWay.group);
-
-    this.solarOrbitLines = createSolarOrbitLines(UNIVERSE_NODES);
-    this.solarOrbitLines.traverse((obj) => {
-      if (obj.name === 'asteroid-belt') {
-        this.asteroidBelt = obj;
-      } else if (
-        obj instanceof THREE.LineLoop &&
-        obj.material instanceof THREE.LineBasicMaterial
-      ) {
-        this.orbitLineBindings.push({
-          material: obj.material,
-          baseOpacity: obj.material.opacity,
-        });
-      }
-    });
-    this.scene.add(this.solarOrbitLines);
-
-    // Build all 64 real catalog node visuals and generous invisible hit spheres
-    for (let i = 0; i < UNIVERSE_NODES.length; i++) {
-      const node = UNIVERSE_NODES[i];
-      const visual = createNodeVisual(node, maxAnisotropy);
-      const startPos = new THREE.Vector3(
-        node.position[0],
-        node.position[1],
-        node.position[2]
-      );
-      visual.group.position.copy(startPos);
-      this.scene.add(visual.group);
-
-      const hitMesh = new THREE.Mesh(this.hitGeo, this.hitMat);
-      hitMesh.position.copy(startPos);
-      hitMesh.scale.setScalar(Math.max(node.displayRadius * 1.35, 1));
-      hitMesh.userData.nodeId = node.id;
-      this.scene.add(hitMesh);
-      this.hitMeshes.push(hitMesh);
-
-      const meta = OBJECTS_BY_ID.get(node.id);
-      const runtime: NodeRuntime = {
-        node,
-        visual,
-        hitMesh,
-        worldPos: startPos.clone(),
-        prevWorldPos: startPos.clone(),
-        opacityBindings: collectOpacityBindings(visual.group),
-        currentAlpha: -1,
-        wasFading: false,
-        labelName: meta?.name ?? node.id,
-      };
-
-      this.nodeRuntimes.push(runtime);
-      this.runtimeMap.set(node.id, runtime);
-    }
-
-    // Sync initial exact orbital positions (time = 0)
-    this.updateOrbitPositions(0);
-
-    // Set initial framing (defaults to Earth at zoom ~6, sunlit crescent terminator!)
+    // Phase 0 (instant first frame!): build ONLY the launch object (+ its orbit parent & Sun)
     const startId =
       initialObjectId && UNIVERSE_NODE_MAP.has(initialObjectId)
         ? initialObjectId
         : 'earth';
     this.activeObjectId = startId;
     this.anchorNodeId = startId;
+
+    this.ensureNodeBuilt('sun');
+    this.ensureNodeBuilt(startId);
+
+    // Queue all remaining nodes, Solar orbit lines, and Milky Way progressively off the first frame!
+    this.initBuildQueue(startId);
+
+    // Sync initial exact orbital positions (time = 0)
+    this.updateOrbitPositions(0);
+
     this.updateCameraFramingOffset();
     this.placeCameraAtNode(startId);
 
@@ -714,19 +686,246 @@ export class UniverseEngine {
       window.addEventListener('resize', this.boundWindowResize, { passive: true });
     }
 
-    // Render initial crisp frame & emit initial snapshot + labels
+    // Render crisp Earth/launch frame immediately in <200ms, then trickle in remaining tiers!
     this.lastFrameMs = performance.now();
     this.updateNodeVisuals(0, 0.016);
-    this.updateProjectedLabels();
+    this.updateProjectedLabels(true);
     renderer.render(this.scene, this.camera);
     this.emitSnapshot(true);
 
     this.rafId = requestAnimationFrame(this.loop);
+    this.scheduleNextBuildChunk(this.isMobileDevice ? 40 : 16);
+  }
+
+  private initBuildQueue(startId: string): void {
+    const startNode = UNIVERSE_NODE_MAP.get(startId);
+    const queued = new Set<string>();
+    const pushNode = (node: UniverseNode): void => {
+      if (this.runtimeMap.has(node.id) || queued.has(node.id)) return;
+      if (node.orbit?.centerId) {
+        const parent = UNIVERSE_NODE_MAP.get(node.orbit.centerId);
+        if (parent && !this.runtimeMap.has(parent.id) && !queued.has(parent.id)) {
+          queued.add(parent.id);
+          this.buildQueue.push({ kind: 'node', node: parent });
+        }
+      }
+      queued.add(node.id);
+      this.buildQueue.push({ kind: 'node', node });
+    };
+
+    // Prioritize the start object's tier first if launching directly on a distant target
+    if (startNode && startNode.tier === 3) {
+      this.buildQueue.push({ kind: 'milky-way' });
+    }
+    if (startNode && startNode.tier >= 2) {
+      for (let i = 0; i < UNIVERSE_NODES.length; i++) {
+        if (UNIVERSE_NODES[i].tier === startNode.tier) pushNode(UNIVERSE_NODES[i]);
+      }
+    }
+
+    // Tier 0 & Tier 1 (Solar System)
+    for (let i = 0; i < UNIVERSE_NODES.length; i++) {
+      if (UNIVERSE_NODES[i].tier <= 1) pushNode(UNIVERSE_NODES[i]);
+    }
+    this.buildQueue.push({ kind: 'orbits' });
+
+    // Tier 2 (Local Neighborhood)
+    for (let i = 0; i < UNIVERSE_NODES.length; i++) {
+      if (UNIVERSE_NODES[i].tier === 2) pushNode(UNIVERSE_NODES[i]);
+    }
+
+    // Milky Way galaxy (dedicated chunk) + Tier 3
+    if (!startNode || startNode.tier !== 3) {
+      this.buildQueue.push({ kind: 'milky-way' });
+    }
+    for (let i = 0; i < UNIVERSE_NODES.length; i++) {
+      if (UNIVERSE_NODES[i].tier === 3) pushNode(UNIVERSE_NODES[i]);
+    }
+
+    // Tier 4 (Extragalactic)
+    for (let i = 0; i < UNIVERSE_NODES.length; i++) {
+      if (UNIVERSE_NODES[i].tier === 4) pushNode(UNIVERSE_NODES[i]);
+    }
+  }
+
+  private scheduleNextBuildChunk(delayMs: number): void {
+    if (this.disposed || this.buildQueue.length === 0) return;
+    if (this.buildTimerId !== null) return;
+    this.buildTimerId = window.setTimeout(() => {
+      this.buildTimerId = null;
+      this.processBuildChunk();
+    }, delayMs);
+  }
+
+  private processBuildChunk(): void {
+    if (this.disposed || this.contextLost) return;
+    const chunkStart = performance.now();
+    let builtCount = 0;
+
+    while (this.buildQueue.length > 0) {
+      const task = this.buildQueue.shift();
+      if (!task) break;
+
+      if (task.kind === 'node') {
+        this.ensureNodeBuilt(task.node.id);
+      } else if (task.kind === 'orbits') {
+        this.ensureOrbitLinesBuilt();
+      } else {
+        this.ensureMilkyWayBuilt();
+      }
+      builtCount++;
+
+      // Dedicated chunk after heavy assets, or once time budget elapsed (always >= 1 item)
+      if (
+        task.kind === 'milky-way' ||
+        task.kind === 'orbits' ||
+        (this.isMobileDevice && builtCount >= 1) ||
+        performance.now() - chunkStart >= BUILD_CHUNK_BUDGET_MS
+      ) {
+        break;
+      }
+    }
+
+    if (this.buildQueue.length > 0) {
+      this.scheduleNextBuildChunk(this.isMobileDevice ? 26 : 12);
+    }
+  }
+
+  private ensureOrbitLinesBuilt(): void {
+    if (this.orbitLinesBuilt || this.disposed) return;
+    this.orbitLinesBuilt = true;
+    const orbits = createSolarOrbitLines(UNIVERSE_NODES);
+    this.solarOrbitLines = orbits;
+    orbits.traverse((obj) => {
+      if (obj.name === 'asteroid-belt') {
+        this.asteroidBelt = obj;
+      } else if (
+        obj instanceof THREE.LineLoop &&
+        obj.material instanceof THREE.LineBasicMaterial
+      ) {
+        this.orbitLineBindings.push({
+          material: obj.material,
+          baseOpacity: obj.material.opacity,
+        });
+      }
+    });
+    const zoom = distanceToZoom(this.lastDist);
+    const { isFocusedClose, effectiveTier } = this.getFocusContext(zoom, this.lastDist);
+    const orbitAlpha = computeOrbitLinesAlpha(zoom, effectiveTier, isFocusedClose);
+    orbits.visible = orbitAlpha > 0.02;
+    this.scene.add(orbits);
+  }
+
+  private ensureMilkyWayBuilt(): void {
+    if (this.milkyWayBuilt || this.disposed) return;
+    this.milkyWayBuilt = true;
+    const mw = createMilkyWayGalaxy([
+      GALACTIC_CENTER.x,
+      GALACTIC_CENTER.y,
+      GALACTIC_CENTER.z,
+    ]);
+    this.milkyWay = mw;
+    const zoom = distanceToZoom(this.lastDist);
+    const { isFocusedClose, effectiveTier } = this.getFocusContext(zoom, this.lastDist);
+    const mwAlpha = computeMilkyWayAlpha(
+      zoom,
+      effectiveTier,
+      this.activeObjectId,
+      isFocusedClose
+    );
+    mw.group.visible = mwAlpha > 0.02;
+    if (mw.group.visible) mw.setOpacity(mwAlpha);
+    this.scene.add(mw.group);
+  }
+
+  private prioritizeTierInQueue(tier: ScaleTierId): void {
+    if (this.buildQueue.length === 0) return;
+    const front: typeof this.buildQueue = [];
+    const rest: typeof this.buildQueue = [];
+    for (let i = 0; i < this.buildQueue.length; i++) {
+      const item = this.buildQueue[i];
+      const match =
+        (item.kind === 'node' && item.node.tier === tier) ||
+        (item.kind === 'orbits' && tier === 1) ||
+        (item.kind === 'milky-way' && tier === 3);
+      if (match) front.push(item);
+      else rest.push(item);
+    }
+    this.buildQueue.length = 0;
+    for (let i = 0; i < front.length; i++) this.buildQueue.push(front[i]);
+    for (let i = 0; i < rest.length; i++) this.buildQueue.push(rest[i]);
+  }
+
+  private ensureNodeBuilt(id: string): NodeRuntime | undefined {
+    const existing = this.runtimeMap.get(id);
+    if (existing) return existing;
+    const node = UNIVERSE_NODE_MAP.get(id);
+    if (!node || this.disposed) return undefined;
+
+    if (node.orbit?.centerId) {
+      this.ensureNodeBuilt(node.orbit.centerId);
+    }
+
+    const visual = createNodeVisual(node, this.maxAnisotropy);
+    const startPos = new THREE.Vector3(node.position[0], node.position[1], node.position[2]);
+
+    // Immediately sync orbiting position to live simTime so newly streamed planets never pop
+    if (node.orbit) {
+      const parent = this.runtimeMap.get(node.orbit.centerId);
+      if (parent) {
+        const angle = node.orbit.initialAngle + this.simTime * node.orbit.speed;
+        const cosA = Math.cos(angle);
+        const sinA = Math.sin(angle);
+        const tilt = node.orbit.tilt ?? 0;
+        startPos.set(
+          parent.worldPos.x + node.orbit.radius * cosA,
+          parent.worldPos.y - node.orbit.radius * sinA * Math.sin(tilt),
+          parent.worldPos.z + node.orbit.radius * sinA * Math.cos(tilt)
+        );
+      }
+    }
+
+    visual.group.position.copy(startPos);
+
+    const hitMesh = new THREE.Mesh(this.hitGeo, this.hitMat);
+    hitMesh.position.copy(startPos);
+    hitMesh.scale.setScalar(Math.max(node.displayRadius * 1.35, 1));
+    hitMesh.userData.nodeId = node.id;
+
+    const meta = OBJECTS_BY_ID.get(node.id);
+    const runtime: NodeRuntime = {
+      node,
+      visual,
+      hitMesh,
+      worldPos: startPos.clone(),
+      prevWorldPos: startPos.clone(),
+      opacityBindings: collectOpacityBindings(visual.group),
+      currentAlpha: -1,
+      wasFading: false,
+      labelName: meta?.name ?? node.id,
+    };
+
+    // Set initial visibility immediately so off-tier nodes don't trigger GPU shader compiles!
+    const zoom = distanceToZoom(this.lastDist);
+    const { isFocusedClose, effectiveTier } = this.getFocusContext(zoom, this.lastDist);
+    const isForced =
+      node.id === this.activeObjectId ||
+      node.id === this.hoveredObjectId ||
+      node.id === this.activeFlight?.targetNodeId;
+    const alpha = computeNodeAlpha(node, zoom, effectiveTier, isFocusedClose, isForced);
+    this.applyRuntimeAlpha(runtime, alpha, true);
+
+    this.scene.add(visual.group);
+    this.scene.add(hitMesh);
+    this.hitMeshes.push(hitMesh);
+    this.nodeRuntimes.push(runtime);
+    this.runtimeMap.set(node.id, runtime);
+    return runtime;
   }
 
   public flyToObject(id: string): void {
     if (this.disposed) return;
-    const runtime = this.runtimeMap.get(id);
+    const runtime = this.ensureNodeBuilt(id);
     if (!runtime || !this.controls) return;
 
     this.activeObjectId = id;
@@ -762,6 +961,7 @@ export class UniverseEngine {
 
   public goToTier(tier: ScaleTierId): void {
     if (this.disposed || !this.controls) return;
+    this.prioritizeTierInQueue(tier);
 
     if (tier === 0) {
       this.resetToEarth();
@@ -873,7 +1073,7 @@ export class UniverseEngine {
 
   public resetToEarth(): void {
     if (this.disposed || !this.controls) return;
-    const earth = this.runtimeMap.get('earth');
+    const earth = this.ensureNodeBuilt('earth');
     if (!earth) return;
 
     this.activeObjectId = 'earth';
@@ -914,10 +1114,11 @@ export class UniverseEngine {
 
   public setShowLabels(show: boolean): void {
     this.showLabels = show;
+    this.lastLabelsSig = '';
     if (!show) {
       this.callbacks.onLabelsUpdate?.([]);
     } else {
-      this.updateProjectedLabels();
+      this.updateProjectedLabels(true);
     }
     this.emitSnapshot(true);
   }
@@ -961,6 +1162,12 @@ export class UniverseEngine {
       this.rafId = null;
     }
 
+    if (this.buildTimerId !== null) {
+      window.clearTimeout(this.buildTimerId);
+      this.buildTimerId = null;
+    }
+    this.buildQueue.length = 0;
+
     if (this.resizeObserver) {
       this.resizeObserver.disconnect();
     } else {
@@ -999,9 +1206,16 @@ export class UniverseEngine {
 
     // Dispose deep starfield, Milky Way galaxy, Solar orbit lines & Asteroid Belt
     this.disposeObjectTree(this.deepStarfield);
-    this.milkyWay.dispose();
-    this.disposeObjectTree(this.solarOrbitLines);
+    if (this.milkyWay) {
+      this.milkyWay.dispose();
+      this.milkyWay = null;
+    }
+    if (this.solarOrbitLines) {
+      this.disposeObjectTree(this.solarOrbitLines);
+      this.solarOrbitLines = null;
+    }
     this.orbitLineBindings.length = 0;
+    this.asteroidBelt = null;
 
     // Clear shared procedural canvas textures cache cleanly (safe for React StrictMode remounts)
     disposeCachedTextures();
@@ -1081,18 +1295,29 @@ export class UniverseEngine {
       let yaw = node.id === 'earth' ? 0.98 : 0.85; // ~56 deg off sunward vector
       if (node.id === 'earth') {
         // Pick whichever yaw side keeps Saturn & Jupiter furthest from behind Earth's shoulder
-        const saturn = this.runtimeMap.get('saturn');
-        const jupiter = this.runtimeMap.get('jupiter');
+        const saturnPos =
+          this.runtimeMap.get('saturn')?.worldPos ?? UNIVERSE_NODE_MAP.get('saturn')?.position;
+        const jupiterPos =
+          this.runtimeMap.get('jupiter')?.worldPos ?? UNIVERSE_NODE_MAP.get('jupiter')?.position;
+        const blockerCoords: Array<{ x: number; z: number }> = [];
+        for (const bp of [saturnPos, jupiterPos]) {
+          if (!bp) continue;
+          if (Array.isArray(bp)) {
+            blockerCoords.push({ x: bp[0], z: bp[2] });
+          } else {
+            blockerCoords.push({ x: bp.x, z: bp.z });
+          }
+        }
         const scoreYaw = (candYaw: number): number => {
           const c = Math.cos(candYaw);
           const s = Math.sin(candYaw);
           const viewX = -(toSun.x * c - toSun.z * s);
           const viewZ = -(toSun.x * s + toSun.z * c);
           let worst = -1;
-          for (const blocker of [saturn, jupiter]) {
-            if (!blocker) continue;
-            const bx = blocker.worldPos.x - pos.x;
-            const bz = blocker.worldPos.z - pos.z;
+          for (let i = 0; i < blockerCoords.length; i++) {
+            const b = blockerCoords[i];
+            const bx = b.x - pos.x;
+            const bz = b.z - pos.z;
             const bLen = Math.hypot(bx, bz);
             if (bLen > 1e-3) {
               const dot = (viewX * bx + viewZ * bz) / bLen;
@@ -1261,6 +1486,39 @@ export class UniverseEngine {
     }
   }
 
+  private applyRuntimeAlpha(rt: NodeRuntime, alpha: number, force: boolean): void {
+    if (!force && Math.abs(alpha - rt.currentAlpha) < 0.008) return;
+    rt.currentAlpha = alpha;
+
+    const visible = alpha > 0.02;
+    rt.visual.group.visible = visible;
+    rt.hitMesh.visible = alpha > 0.12;
+    if (!visible) return;
+
+    const isFading = alpha < 0.985;
+    for (let j = 0; j < rt.opacityBindings.length; j++) {
+      const b = rt.opacityBindings[j];
+      if (b.kind === 'uniform') {
+        b.uniform.value = b.baseValue * alpha;
+      } else {
+        if (isFading) {
+          if (!rt.wasFading) {
+            b.material.transparent = true;
+            b.material.depthWrite = false;
+          }
+          b.material.opacity = b.baseOpacity * alpha;
+        } else {
+          if (rt.wasFading) {
+            b.material.transparent = b.baseTransparent;
+            b.material.depthWrite = b.baseDepthWrite;
+          }
+          b.material.opacity = b.baseOpacity;
+        }
+      }
+    }
+    rt.wasFading = isFading;
+  }
+
   private applyTierVisibility(zoom: number, force: boolean): void {
     const dist = this.controls
       ? this.camera.position.distanceTo(this.controls.target)
@@ -1272,32 +1530,42 @@ export class UniverseEngine {
     this.lastFocusedClose = isFocusedClose;
     const shouldForce = force || tierChanged;
 
-    // Milky Way 24,000-particle barred spiral galaxy
+    // Milky Way barred spiral galaxy (lazily constructed when first needed!)
     const mwAlpha = computeMilkyWayAlpha(
       zoom,
       effectiveTier,
       this.activeObjectId,
       isFocusedClose
     );
-    this.milkyWay.group.visible = mwAlpha > 0.02;
-    if (this.milkyWay.group.visible) {
-      this.milkyWay.setOpacity(mwAlpha);
+    if (mwAlpha > 0.02 && !this.milkyWay && effectiveTier >= 3) {
+      this.ensureMilkyWayBuilt();
+    }
+    if (this.milkyWay) {
+      this.milkyWay.group.visible = mwAlpha > 0.02;
+      if (this.milkyWay.group.visible) {
+        this.milkyWay.setOpacity(mwAlpha);
+      }
     }
 
-    // Solar System hairline orbits + Asteroid Belt
+    // Solar System hairline orbits + Asteroid Belt (lazily constructed when Tier >= 1!)
     const orbitAlpha = computeOrbitLinesAlpha(zoom, effectiveTier, isFocusedClose);
-    this.solarOrbitLines.visible = orbitAlpha > 0.02;
-    if (this.solarOrbitLines.visible) {
-      for (let i = 0; i < this.orbitLineBindings.length; i++) {
-        const b = this.orbitLineBindings[i];
-        b.material.opacity = b.baseOpacity * orbitAlpha;
-      }
-      if (this.asteroidBelt) {
-        this.asteroidBelt.visible = orbitAlpha > 0.14;
+    if (orbitAlpha > 0.02 && !this.solarOrbitLines && effectiveTier === 1) {
+      this.ensureOrbitLinesBuilt();
+    }
+    if (this.solarOrbitLines) {
+      this.solarOrbitLines.visible = orbitAlpha > 0.02;
+      if (this.solarOrbitLines.visible) {
+        for (let i = 0; i < this.orbitLineBindings.length; i++) {
+          const b = this.orbitLineBindings[i];
+          b.material.opacity = b.baseOpacity * orbitAlpha;
+        }
+        if (this.asteroidBelt) {
+          this.asteroidBelt.visible = orbitAlpha > 0.14;
+        }
       }
     }
 
-    // All 64 catalog nodes
+    // Update all currently built catalog nodes
     for (let i = 0; i < this.nodeRuntimes.length; i++) {
       const rt = this.nodeRuntimes[i];
       const isForced =
@@ -1311,37 +1579,7 @@ export class UniverseEngine {
         isFocusedClose,
         isForced
       );
-
-      if (!shouldForce && Math.abs(alpha - rt.currentAlpha) < 0.008) continue;
-      rt.currentAlpha = alpha;
-
-      const visible = alpha > 0.02;
-      rt.visual.group.visible = visible;
-      rt.hitMesh.visible = alpha > 0.12;
-      if (!visible) continue;
-
-      const isFading = alpha < 0.985;
-      for (let j = 0; j < rt.opacityBindings.length; j++) {
-        const b = rt.opacityBindings[j];
-        if (b.kind === 'uniform') {
-          b.uniform.value = b.baseValue * alpha;
-        } else {
-          if (isFading) {
-            if (!rt.wasFading) {
-              b.material.transparent = true;
-              b.material.depthWrite = false;
-            }
-            b.material.opacity = b.baseOpacity * alpha;
-          } else {
-            if (rt.wasFading) {
-              b.material.transparent = b.baseTransparent;
-              b.material.depthWrite = b.baseDepthWrite;
-            }
-            b.material.opacity = b.baseOpacity;
-          }
-        }
-      }
-      rt.wasFading = isFading;
+      this.applyRuntimeAlpha(rt, alpha, shouldForce);
     }
   }
 
@@ -1352,7 +1590,7 @@ export class UniverseEngine {
       if (!rt.visual.group.visible) continue;
       rt.visual.update(elapsed, dt, camPos);
     }
-    if (this.milkyWay.group.visible) {
+    if (this.milkyWay?.group.visible) {
       this.milkyWay.update(elapsed);
     }
   }
@@ -1414,8 +1652,12 @@ export class UniverseEngine {
     return bestId;
   }
 
-  private updateProjectedLabels(): void {
+  private updateProjectedLabels(force = false): void {
     if (!this.showLabels || !this.callbacks.onLabelsUpdate) return;
+    const now = performance.now();
+    const minInterval = this.isMobileDevice ? LABEL_THROTTLE_MS_MOBILE : LABEL_THROTTLE_MS_DESKTOP;
+    if (!force && now - this.lastLabelEmitMs < minInterval) return;
+    this.lastLabelEmitMs = now;
 
     const w = this.viewportWidth;
     const h = this.viewportHeight;
@@ -1589,6 +1831,13 @@ export class UniverseEngine {
       });
     }
 
+    let sig = '';
+    for (let i = 0; i < output.length; i++) {
+      const o = output[i];
+      sig += `${o.id}:${Math.round(o.x)}:${Math.round(o.y)}:${o.isActive ? 1 : 0}${o.isHovered ? 1 : 0}:${o.opacity}|`;
+    }
+    if (!force && sig === this.lastLabelsSig) return;
+    this.lastLabelsSig = sig;
     this.callbacks.onLabelsUpdate(output);
   }
 
@@ -1596,8 +1845,12 @@ export class UniverseEngine {
     if (!this.callbacks.onStateChange) return;
     const now = performance.now();
     if (!force && now - this.lastSnapshotEmitMs < SNAPSHOT_THROTTLE_MS) return;
+    const snap = this.getSnapshot();
+    const sig = `${snap.activeObjectId ?? ''}|${snap.activeTier}|${Math.round(snap.zoomLevel * 2)}|${snap.distanceLabel}|${snap.isPaused ? 1 : 0}|${snap.speed}|${snap.showLabels ? 1 : 0}`;
+    if (!force && sig === this.lastSnapshotSig) return;
+    this.lastSnapshotSig = sig;
     this.lastSnapshotEmitMs = now;
-    this.callbacks.onStateChange(this.getSnapshot());
+    this.callbacks.onStateChange(snap);
   }
 
   private handleControlsStart(): void {
@@ -1676,6 +1929,9 @@ export class UniverseEngine {
     this.contextLost = false;
     this.lastFrameMs = performance.now();
     this.applyTierVisibility(distanceToZoom(this.lastDist), true);
+    if (this.buildQueue.length > 0) {
+      this.scheduleNextBuildChunk(30);
+    }
   }
 
   private handleResize(): void {
@@ -1693,10 +1949,10 @@ export class UniverseEngine {
     this.updateCameraFramingOffset();
     this.camera.updateProjectionMatrix();
 
-    const dprCap = width < 640 ? 1.5 : 2;
+    const dprCap = this.isMobileDevice || width < 768 ? 1.25 : 2;
     this.renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, dprCap));
     this.renderer.setSize(width, height);
-    this.updateProjectedLabels();
+    this.updateProjectedLabels(true);
   }
 
   private readonly loop = (nowMs: number): void => {
@@ -1707,7 +1963,6 @@ export class UniverseEngine {
 
     const dt = clamp((nowMs - this.lastFrameMs) / 1000, 0.001, 0.05);
     this.lastFrameMs = nowMs;
-    this.frameCount++;
 
     // Advance subtle visual clock always (for star granulation / plasma / black hole swirls)
     this.visualTime += dt * (this.isPaused ? 0.15 : 1.0);
@@ -1820,14 +2075,15 @@ export class UniverseEngine {
     this.applyTierVisibility(curZoom, false);
     this.updateNodeVisuals(this.visualTime, dt);
 
-    if (this.showLabels && this.frameCount % LABEL_UPDATE_INTERVAL === 0) {
-      this.updateProjectedLabels();
+    if (this.showLabels) {
+      this.updateProjectedLabels(false);
     }
 
     if (distChanged || this.activeFlight) {
       this.emitSnapshot(false);
     }
 
+    if (this.disposed || !this.renderer) return;
     this.renderer.render(this.scene, this.camera);
   };
 }

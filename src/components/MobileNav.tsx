@@ -20,8 +20,12 @@ export function MobileNav({ activeTab, onNavigate }: MobileNavProps) {
       {TABS.map(({ id, label, icon: Icon }) => (
         <button
           key={id}
+          type="button"
           className={`mob-tab ${activeTab === id ? 'active' : ''}`}
-          onClick={() => onNavigate(id)}
+          onClick={() => {
+            if (activeTab === id && id === 'universe') return;
+            onNavigate(id);
+          }}
         >
           <Icon size={19} strokeWidth={activeTab === id ? 2.2 : 1.7} />
           <span>{label}</span>

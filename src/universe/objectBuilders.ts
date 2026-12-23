@@ -19,6 +19,7 @@ import {
   getSaturnTexture,
   getUranusTexture,
   getVenusTexture,
+  isMobileDevice,
 } from './textures';
 
 export interface NodeVisual {
@@ -126,12 +127,12 @@ float vnoise3(vec3 x) {
 float fbm3(vec3 p) {
   float s = 0.0;
   float a = 0.5;
-  for (int i = 0; i < 4; i++) {
+  for (int i = 0; i < 3; i++) {
     s += a * vnoise3(p);
     p = p * 2.04 + vec3(11.3, -7.7, 5.1);
     a *= 0.5;
   }
-  return s;
+  return s * 1.1428;
 }
 `;
 
@@ -1059,7 +1060,10 @@ function buildNebula(node: UniverseNode, bag: DisposableBag): NodeVisual {
   const cHot = new THREE.Color('#ffeed0');
 
   // Rich multi-scale volumetric puff cloud (zero solid/circular rim sphere!)
-  const count = isRing ? 340 : isPillars ? 420 : isCrab ? 400 : 340;
+  const mobile = isMobileDevice();
+  const count = mobile
+    ? isRing ? 135 : isPillars ? 160 : isCrab ? 155 : 135
+    : isRing ? 260 : isPillars ? 320 : isCrab ? 300 : 260;
   const positions = new Float32Array(count * 3);
   const colors = new Float32Array(count * 3);
   const sizes = new Float32Array(count);
@@ -1152,7 +1156,8 @@ function buildNebula(node: UniverseNode, bag: DisposableBag): NodeVisual {
     colors[i * 3 + 2] = col.b;
 
     sizes[i] = isKnot ? r * (0.28 + rng() * 0.42) : r * (0.52 + rng() * 0.86);
-    alphas[i] = isKnot ? 0.36 + rng() * 0.24 : 0.22 + rng() * 0.2;
+    const alphaBoost = mobile ? 1.38 : 1.05;
+    alphas[i] = Math.min(0.75, (isKnot ? 0.36 + rng() * 0.24 : 0.22 + rng() * 0.2) * alphaBoost);
   }
 
   const pGeo = trackGeo(bag, new THREE.BufferGeometry());
@@ -1167,6 +1172,7 @@ function buildNebula(node: UniverseNode, bag: DisposableBag): NodeVisual {
       uniforms: {
         uMap: { value: getNebulaPuffTexture() },
         uTime: { value: 0 },
+        uMaxSize: { value: mobile ? 36.0 : 96.0 },
       },
       vertexShader: /* glsl */ `
         attribute vec3 aColor;
@@ -1175,13 +1181,14 @@ function buildNebula(node: UniverseNode, bag: DisposableBag): NodeVisual {
         varying vec3 vColor;
         varying float vAlpha;
         uniform float uTime;
+        uniform float uMaxSize;
         void main() {
           vColor = aColor;
           vAlpha = aAlpha;
           vec4 mv = modelViewMatrix * vec4(position, 1.0);
           float dist = max(-mv.z, 1.0);
           float pulse = 1.0 + 0.045 * sin(uTime * 0.55 + position.x * 0.14 + position.y * 0.11);
-          gl_PointSize = clamp((aSize * pulse * 620.0) / dist, 2.5, 240.0);
+          gl_PointSize = clamp((aSize * pulse * 580.0) / dist, 2.5, uMaxSize);
           gl_Position = projectionMatrix * mv;
         }
       `,
@@ -1921,8 +1928,11 @@ function buildSpiralGalaxy(node: UniverseNode, bag: DisposableBag): NodeVisual {
   }
 
   const rng = mulberry32(hashString(node.id));
+  const mobile = isMobileDevice();
   const isWhirlpool = node.id === 'whirlpool-m51';
-  const count = isWhirlpool ? 4200 : 3800;
+  const count = mobile
+    ? isWhirlpool ? 1600 : 1400
+    : isWhirlpool ? 3400 : 3000;
   const arms = isWhirlpool ? 2 : 4;
   const spin = isWhirlpool ? 3.8 : 2.9;
 
@@ -1973,7 +1983,7 @@ function buildSpiralGalaxy(node: UniverseNode, bag: DisposableBag): NodeVisual {
     colors[i * 3] = c.r;
     colors[i * 3 + 1] = c.g;
     colors[i * 3 + 2] = c.b;
-    sizes[i] = r * (isBulge ? 0.048 : 0.024 + rng() * 0.042);
+    sizes[i] = r * (isBulge ? 0.056 : 0.028 + rng() * 0.046) * (mobile ? 1.32 : 1.0);
   }
 
   const gGeo = trackGeo(bag, new THREE.BufferGeometry());
@@ -1984,16 +1994,20 @@ function buildSpiralGalaxy(node: UniverseNode, bag: DisposableBag): NodeVisual {
   const gMat = trackMat(
     bag,
     new THREE.ShaderMaterial({
-      uniforms: { uMap: { value: getCrispStarTexture() } },
+      uniforms: {
+        uMap: { value: getCrispStarTexture() },
+        uMaxSize: { value: mobile ? 22.0 : 34.0 },
+      },
       vertexShader: /* glsl */ `
         attribute vec3 aColor;
         attribute float aSize;
+        uniform float uMaxSize;
         varying vec3 vColor;
         void main() {
           vColor = aColor;
           vec4 mv = modelViewMatrix * vec4(position, 1.0);
           float dist = max(-mv.z, 1.0);
-          gl_PointSize = clamp((aSize * 540.0) / dist, 1.5, 42.0);
+          gl_PointSize = clamp((aSize * 540.0) / dist, 1.5, uMaxSize);
           gl_Position = projectionMatrix * mv;
         }
       `,

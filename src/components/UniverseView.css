@@ -57,10 +57,8 @@
   gap: 5px;
   padding: 3px 8px;
   border-radius: 999px;
-  border: 1px solid rgba(255, 255, 255, 0.14);
-  background: rgba(5, 9, 17, 0.68);
-  backdrop-filter: blur(8px);
-  -webkit-backdrop-filter: blur(8px);
+  border: 1px solid rgba(255, 255, 255, 0.16);
+  background: rgba(5, 9, 17, 0.86);
   color: #e8eef7;
   font-size: 11px;
   font-weight: 600;
@@ -69,22 +67,21 @@
   cursor: pointer;
   pointer-events: auto;
   direction: rtl;
-  will-change: transform, opacity;
   transition: border-color 0.16s ease, background 0.16s ease, color 0.16s ease;
-  box-shadow: 0 2px 10px rgba(0, 0, 0, 0.38);
+  box-shadow: 0 2px 8px rgba(0, 0, 0, 0.48);
 }
 
 .uv-label-pill:hover,
 .uv-label-pill.is-hovered {
   border-color: rgba(100, 168, 232, 0.72);
-  background: rgba(10, 19, 34, 0.9);
+  background: rgba(10, 19, 34, 0.94);
   color: #ffffff;
   z-index: 2;
 }
 
 .uv-label-pill.is-active {
-  border-color: rgba(229, 181, 103, 0.85);
-  background: rgba(26, 20, 11, 0.88);
+  border-color: rgba(229, 181, 103, 0.88);
+  background: rgba(26, 20, 11, 0.94);
   color: var(--gold);
   z-index: 3;
 }
@@ -97,13 +94,20 @@
   box-shadow: 0 0 6px currentColor;
 }
 
-/* ============ FLOATING GLASS PRIMITIVE ============ */
+/* ============ FLOATING GLASS PRIMITIVE (blur disabled on mobile WebView for 60fps!) ============ */
 .uv-glass {
-  background: rgba(7, 11, 19, 0.74);
-  border: 1px solid rgba(255, 255, 255, 0.11);
-  backdrop-filter: blur(18px) saturate(135%);
-  -webkit-backdrop-filter: blur(18px) saturate(135%);
-  box-shadow: 0 10px 32px rgba(0, 0, 0, 0.42);
+  background: rgba(8, 12, 20, 0.91);
+  border: 1px solid rgba(255, 255, 255, 0.12);
+  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.44);
+}
+
+@media (min-width: 768px) {
+  .uv-glass {
+    background: rgba(7, 11, 19, 0.76);
+    backdrop-filter: blur(10px);
+    -webkit-backdrop-filter: blur(10px);
+    box-shadow: 0 10px 32px rgba(0, 0, 0, 0.42);
+  }
 }
 
 /* ============ TOP FLOATING BAR ============ */
@@ -577,16 +581,22 @@
   max-width: calc(100vw - 24px);
   padding: 7px 14px;
   border-radius: 999px;
-  background: rgba(6, 10, 18, 0.72);
-  border: 1px solid rgba(255, 255, 255, 0.1);
-  backdrop-filter: blur(12px);
-  -webkit-backdrop-filter: blur(12px);
+  background: rgba(6, 10, 18, 0.88);
+  border: 1px solid rgba(255, 255, 255, 0.12);
   color: var(--text-secondary);
   font-size: 11px;
   line-height: 1.5;
   text-align: center;
   pointer-events: none;
   transition: opacity 0.6s ease, transform 0.6s ease;
+}
+
+@media (min-width: 768px) {
+  .uv-hint {
+    background: rgba(6, 10, 18, 0.74);
+    backdrop-filter: blur(8px);
+    -webkit-backdrop-filter: blur(8px);
+  }
 }
 
 .uv-hint.with-card {
@@ -913,8 +923,7 @@
   position: absolute;
   inset: 0;
   z-index: 22;
-  background: rgba(2, 4, 10, 0.5);
-  backdrop-filter: blur(2px);
+  background: rgba(2, 4, 10, 0.62);
   pointer-events: auto;
 }
 
@@ -1263,4 +1272,118 @@
   flex-wrap: wrap;
   justify-content: center;
   gap: 8px;
+}
+
+/* ============ INSTANT FRAME-0 LOADING OVERLAY (Zero blur, pure obsidian) ============ */
+.uv-loading-overlay {
+  position: absolute;
+  inset: 0;
+  z-index: 40;
+  display: grid;
+  place-items: center;
+  padding: 20px;
+  background: radial-gradient(circle at 50% 42%, #0c1424 0%, #03060c 72%);
+  pointer-events: auto;
+}
+
+.uv-loading-card {
+  width: 100%;
+  max-width: 320px;
+  padding: 26px 22px;
+  border-radius: 20px;
+  background: rgba(9, 14, 24, 0.94);
+  border: 1px solid rgba(255, 255, 255, 0.12);
+  box-shadow: 0 12px 36px rgba(0, 0, 0, 0.55);
+  text-align: center;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 12px;
+}
+
+.uv-loading-orbit {
+  width: 50px;
+  height: 50px;
+  border-radius: 50%;
+  border: 2px solid rgba(100, 168, 232, 0.22);
+  border-top-color: var(--gold);
+  border-right-color: var(--blue);
+  display: grid;
+  place-items: center;
+  animation: uv-spin 1s linear infinite;
+}
+
+.uv-loading-core {
+  width: 14px;
+  height: 14px;
+  border-radius: 50%;
+  background: radial-gradient(circle at 35% 35%, #d6ecff, #3a7dc4 65%, #0c2340 100%);
+  box-shadow: 0 0 12px rgba(100, 168, 232, 0.75);
+}
+
+@keyframes uv-spin {
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+.uv-loading-title {
+  font-size: 15px;
+  font-weight: 800;
+  color: var(--text);
+}
+
+.uv-loading-sub {
+  font-size: 12px;
+  line-height: 1.6;
+  color: var(--text-muted);
+}
+
+.uv-loading-bar {
+  width: 100%;
+  height: 4px;
+  border-radius: 99px;
+  background: rgba(255, 255, 255, 0.1);
+  overflow: hidden;
+  position: relative;
+}
+
+.uv-loading-bar-fill {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  width: 46%;
+  border-radius: 99px;
+  background: linear-gradient(90deg, var(--blue), var(--gold));
+  animation: uv-progress 1.3s ease-in-out infinite;
+}
+
+@keyframes uv-progress {
+  0% {
+    right: -46%;
+  }
+  50% {
+    right: 32%;
+  }
+  100% {
+    right: 100%;
+  }
+}
+
+.uv-loading-cancel {
+  margin-top: 4px;
+  height: 34px;
+  padding: 0 16px;
+  border-radius: 999px;
+  border: 1px solid rgba(255, 255, 255, 0.16);
+  background: rgba(255, 255, 255, 0.05);
+  color: var(--text-secondary);
+  font-size: 12px;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.uv-loading-cancel:hover {
+  color: var(--text);
+  background: rgba(255, 255, 255, 0.11);
 }

@@ -19,6 +19,7 @@ import {
   X,
 } from 'lucide-react';
 import {
+  memo,
   useCallback,
   useEffect,
   useMemo,
@@ -26,6 +27,7 @@ import {
   useState,
   type KeyboardEvent as ReactKeyboardEvent,
   type PointerEvent as ReactPointerEvent,
+  type RefObject,
 } from 'react';
 import { ALL_OBJECTS, OBJECTS_BY_ID } from '../data/catalog';
 import { CATEGORIES } from '../data/categories';
@@ -77,6 +79,53 @@ function isCompactMobile(): boolean {
   return typeof window !== 'undefined' && window.innerWidth < 640;
 }
 
+interface LabelsLayerProps {
+  listenerRef: RefObject<((next: ProjectedLabel[]) => void) | null>;
+  onSelect: (id: string) => void;
+}
+
+const LabelsLayer = memo(function LabelsLayer({ listenerRef, onSelect }: LabelsLayerProps) {
+  const [labels, setLabels] = useState<ProjectedLabel[]>([]);
+
+  useEffect(() => {
+    listenerRef.current = setLabels;
+    return () => {
+      listenerRef.current = null;
+    };
+  }, [listenerRef]);
+
+  return (
+    <div className="uv-labels-layer" aria-hidden={false}>
+      {labels.map((lbl) => {
+        if (lbl.opacity <= 0.04) return null;
+        return (
+          <button
+            key={lbl.id}
+            type="button"
+            className={`uv-label-pill ${lbl.isActive ? 'is-active' : ''} ${
+              lbl.isHovered ? 'is-hovered' : ''
+            }`}
+            style={{
+              transform: `translate3d(${lbl.x}px, ${lbl.y}px, 0) translate(-50%, -135%)`,
+              opacity: lbl.opacity,
+            }}
+            onClick={(e) => {
+              e.stopPropagation();
+              onSelect(lbl.id);
+            }}
+          >
+            <span
+              className="uv-label-dot"
+              style={{ backgroundColor: lbl.color, color: lbl.color }}
+            />
+            <span>{lbl.name}</span>
+          </button>
+        );
+      })}
+    </div>
+  );
+});
+
 export function UniverseView({
   initialObjectId = null,
   bookmarkedIds,
@@ -105,7 +154,9 @@ export function UniverseView({
     speed: 1,
     showLabels: true,
   }));
-  const [labels, setLabels] = useState<ProjectedLabel[]>([]);
+  const labelsListenerRef = useRef<((next: ProjectedLabel[]) => void) | null>(null);
+  const [isInitializing, setIsInitializing] = useState(true);
+  const [retryToken, setRetryToken] = useState(0);
   const [contextError, setContextError] = useState<string | null>(null);
 
   const [uiHidden, setUiHidden] = useState(false);
@@ -133,68 +184,110 @@ export function UniverseView({
 
   // Gently fade out first-load gesture hint after 10 seconds
   useEffect(() => {
+    if (isInitializing) return;
     const timer = window.setTimeout(() => setHintVisible(false), 10000);
     return () => window.clearTimeout(timer);
-  }, []);
+  }, [isInitializing]);
 
-  // Mount / unmount the Three.js UniverseEngine
+  // Mount / unmount the Three.js UniverseEngine AFTER yielding one paint frame so Android paints the loading UI immediately
   useEffect(() => {
     const container = hostRef.current;
     if (!container) return;
 
     const startId = initialMountTargetRef.current;
+    let cancelled = false;
+    let outerRaf = 0;
+    let innerRaf = 0;
+    let startTimer = 0;
 
-    try {
-      const engine = new UniverseEngine(
-        container,
-        {
-          onSelect: (id: string | null) => {
-            if (id && OBJECTS_BY_ID.has(id)) {
-              initialMountTargetRef.current = id;
-              setDismissedObjectId(null);
-              setCardExpanded(!isCompactMobile());
-              dismissHint();
-              onObjectChangeRef.current?.(id);
-            } else if (id === null) {
-              initialMountTargetRef.current = null;
-              onObjectChangeRef.current?.(null);
+    outerRaf = requestAnimationFrame(() => {
+      if (cancelled) return;
+      startTimer = window.setTimeout(() => {
+        if (cancelled) return;
+        try {
+          const engine = new UniverseEngine(
+            container,
+            {
+              onSelect: (id: string | null) => {
+                if (cancelled) return;
+                if (id && OBJECTS_BY_ID.has(id)) {
+                  initialMountTargetRef.current = id;
+                  setDismissedObjectId(null);
+                  setCardExpanded(!isCompactMobile());
+                  dismissHint();
+                  onObjectChangeRef.current?.(id);
+                } else if (id === null) {
+                  initialMountTargetRef.current = null;
+                  onObjectChangeRef.current?.(null);
+                }
+              },
+              onStateChange: (snap: UniverseSnapshot) => {
+                if (cancelled) return;
+                setSnapshot((prev) => {
+                  const nextZoom = isDraggingSliderRef.current ? prev.zoomLevel : snap.zoomLevel;
+                  if (
+                    prev.activeObjectId === snap.activeObjectId &&
+                    prev.activeTier === snap.activeTier &&
+                    Math.round(prev.zoomLevel) === Math.round(nextZoom) &&
+                    prev.distanceLabel === snap.distanceLabel &&
+                    prev.isPaused === snap.isPaused &&
+                    prev.speed === snap.speed &&
+                    prev.showLabels === snap.showLabels
+                  ) {
+                    return prev;
+                  }
+                  return { ...snap, zoomLevel: nextZoom };
+                });
+              },
+              onLabelsUpdate: (nextLabels: ProjectedLabel[]) => {
+                if (cancelled) return;
+                labelsListenerRef.current?.(nextLabels);
+              },
+              onContextError: (msg: string) => {
+                if (cancelled) return;
+                setIsInitializing(false);
+                setContextError(msg);
+              },
+            },
+            startId
+          );
+
+          if (cancelled) {
+            engine.dispose();
+            return;
+          }
+
+          engineRef.current = engine;
+          setSnapshot(engine.getSnapshot());
+          if (startId && OBJECTS_BY_ID.has(startId)) {
+            onObjectChangeRef.current?.(startId);
+          }
+
+          innerRaf = requestAnimationFrame(() => {
+            if (!cancelled) {
+              setIsInitializing(false);
             }
-          },
-          onStateChange: (snap: UniverseSnapshot) => {
-            setSnapshot((prev) => {
-              if (isDraggingSliderRef.current) {
-                return { ...snap, zoomLevel: prev.zoomLevel };
-              }
-              return snap;
-            });
-          },
-          onLabelsUpdate: (nextLabels: ProjectedLabel[]) => {
-            setLabels(nextLabels);
-          },
-          onContextError: (msg: string) => {
-            setContextError(msg);
-          },
-        },
-        startId
-      );
-
-      engineRef.current = engine;
-      setSnapshot(engine.getSnapshot());
-      if (startId && OBJECTS_BY_ID.has(startId)) {
-        onObjectChangeRef.current?.(startId);
-      }
-    } catch (err) {
-      const msg = err instanceof Error ? err.message : 'خطا در راه‌اندازی WebGL';
-      setContextError(msg);
-    }
+          });
+        } catch (err) {
+          if (cancelled) return;
+          const msg = err instanceof Error ? err.message : 'خطا در راه‌اندازی WebGL';
+          setIsInitializing(false);
+          setContextError(msg);
+        }
+      }, 16);
+    });
 
     return () => {
+      cancelled = true;
+      if (outerRaf) cancelAnimationFrame(outerRaf);
+      if (innerRaf) cancelAnimationFrame(innerRaf);
+      if (startTimer) window.clearTimeout(startTimer);
       if (engineRef.current) {
         engineRef.current.dispose();
         engineRef.current = null;
       }
     };
-  }, [dismissHint]);
+  }, [dismissHint, retryToken]);
 
   // Fly to updated initialObjectId if prop changes while mounted
   useEffect(() => {
@@ -433,35 +526,29 @@ export function UniverseView({
         onTouchStart={dismissHint}
       />
 
-      {/* Projected clickable 3D object labels */}
+      {/* Projected clickable 3D object labels (isolated memo layer — zero parent re-renders) */}
       {!uiHidden && !contextError && snapshot.showLabels && (
-        <div className="uv-labels-layer" aria-hidden={false}>
-          {labels.map((lbl) => {
-            if (lbl.opacity <= 0.04) return null;
-            return (
-              <button
-                key={lbl.id}
-                type="button"
-                className={`uv-label-pill ${lbl.isActive ? 'is-active' : ''} ${
-                  lbl.isHovered ? 'is-hovered' : ''
-                }`}
-                style={{
-                  transform: `translate3d(${lbl.x}px, ${lbl.y}px, 0) translate(-50%, -135%)`,
-                  opacity: lbl.opacity,
-                }}
-                onClick={(e) => {
-                  e.stopPropagation();
-                  flyToObject(lbl.id);
-                }}
-              >
-                <span
-                  className="uv-label-dot"
-                  style={{ backgroundColor: lbl.color, color: lbl.color }}
-                />
-                <span>{lbl.name}</span>
-              </button>
-            );
-          })}
+        <LabelsLayer listenerRef={labelsListenerRef} onSelect={flyToObject} />
+      )}
+
+      {/* Instant Frame-0 loading overlay (painted before WebGL init starts) */}
+      {isInitializing && !contextError && (
+        <div className="uv-loading-overlay" role="status" aria-live="polite">
+          <div className="uv-loading-card">
+            <div className="uv-loading-orbit" aria-hidden="true">
+              <div className="uv-loading-core" />
+            </div>
+            <div className="uv-loading-title">در حال آماده‌سازی جهان سه‌بعدی...</div>
+            <div className="uv-loading-sub">
+              ابتدا زمین و ماه با بافت بهینه‌شده بارگذاری می‌شوند؛ سایر مقیاس‌ها در پس‌زمینه آماده می‌شوند.
+            </div>
+            <div className="uv-loading-bar" aria-hidden="true">
+              <div className="uv-loading-bar-fill" />
+            </div>
+            <button type="button" className="uv-loading-cancel" onClick={onBack}>
+              بازگشت به کیهان‌نامه
+            </button>
+          </div>
         </div>
       )}
 
@@ -1002,11 +1089,22 @@ export function UniverseView({
             </div>
             <h2 className="uv-error-title">خطا در نمایش گرافیک سه‌بعدی (WebGL)</h2>
             <p className="uv-error-msg">
-              مرورگر یا دستگاه فعلی نتوانست زمینه گرافیکی WebGL را فعال یا حفظ کند. می‌توانید به نسخه دایره‌المعارف یا کاوشگر متنی برگردید.
+              مرورگر یا WebView اندروید نتوانست شتاب گرافیکی WebGL را فعال یا حفظ کند. می‌توانید دوباره تلاش کنید، یا با مرورگر کروم باز کنید و از نسخه دایره‌المعارف استفاده نمایید.
             </p>
             <div className="uv-error-tech ltr">{contextError}</div>
             <div className="uv-error-actions">
-              <button type="button" className="btn-primary" onClick={onBack}>
+              <button
+                type="button"
+                className="btn-primary"
+                onClick={() => {
+                  setContextError(null);
+                  setIsInitializing(true);
+                  setRetryToken((t) => t + 1);
+                }}
+              >
+                تلاش دوباره
+              </button>
+              <button type="button" className="btn-secondary" onClick={onBack}>
                 بازگشت به کیهان‌نامه
               </button>
               <button type="button" className="btn-secondary" onClick={onOpenExplore}>

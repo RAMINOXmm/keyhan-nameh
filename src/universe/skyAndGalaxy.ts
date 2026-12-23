@@ -1,11 +1,11 @@
 import * as THREE from 'three';
 import type { UniverseNode } from '../types/universe';
-import { getCrispStarTexture, getGlowTexture, getNebulaPuffTexture } from './textures';
+import { getCrispStarTexture, getGlowTexture, getNebulaPuffTexture, isMobileDevice } from './textures';
 
 /**
  * Background cosmos builders:
- * - Deep sky starfield (7,500+ blackbody-tinted stars + faint galactic plane band)
- * - 24,000+ GPU point-particle Milky Way barred spiral galaxy (Orion Arm passes through [0,0,0]!)
+ * - Deep sky starfield (3,200 mobile / 7,000 desktop blackbody-tinted stars + galactic band)
+ * - GPU point-particle Milky Way barred spiral galaxy (Orion Arm passes through [0,0,0]!)
  * - Solar System hairline orbital rings + Asteroid Belt between Mars & Jupiter
  */
 
@@ -20,15 +20,16 @@ function mulberry32(seed: number): () => number {
 }
 
 // ---------------------------------------------------------------------------
-// 1. Deep Starfield (7,500 stars + faint Milky Way band on sky sphere)
+// 1. Deep Starfield (blackbody stars + faint Milky Way band on sky sphere)
 // ---------------------------------------------------------------------------
 
 export function createDeepStarfield(): THREE.Group {
   const group = new THREE.Group();
   const rng = mulberry32(90210);
+  const mobile = isMobileDevice();
 
-  const mainCount = 6200;
-  const bandCount = 2200;
+  const mainCount = mobile ? 2400 : 5200;
+  const bandCount = mobile ? 800 : 1800;
   const total = mainCount + bandCount;
   const positions = new Float32Array(total * 3);
   const colors = new Float32Array(total * 3);
@@ -66,13 +67,13 @@ export function createDeepStarfield(): THREE.Group {
     positions[i * 3 + 2] = Math.sin(th) * s * rad;
 
     const c = pickStarColor();
-    const dim = 0.45 + Math.pow(rng(), 0.7) * 0.55;
+    const dim = 0.48 + Math.pow(rng(), 0.7) * 0.52;
     colors[i * 3] = c.r * dim;
     colors[i * 3 + 1] = c.g * dim;
     colors[i * 3 + 2] = c.b * dim;
 
     const mag = rng();
-    sizes[i] = mag > 0.985 ? 5.2 + rng() * 3.0 : mag > 0.9 ? 2.8 + rng() * 1.8 : 1.15 + rng() * 1.5;
+    sizes[i] = mag > 0.985 ? 4.8 + rng() * 2.4 : mag > 0.9 ? 2.6 + rng() * 1.6 : 1.15 + rng() * 1.4;
     phases[i] = rng() * Math.PI * 2;
   }
 
@@ -84,7 +85,6 @@ export function createDeepStarfield(): THREE.Group {
     const i = mainCount + k;
     const rad = 44000 + rng() * 16000;
     const th = rng() * Math.PI * 2;
-    // Gaussian-like concentration near galactic equator
     const yRaw = (rng() + rng() + rng() - 1.5) * 0.14;
     const s = Math.sqrt(Math.max(0.01, 1 - yRaw * yRaw));
     const bx = Math.cos(th) * s * rad;
@@ -95,11 +95,11 @@ export function createDeepStarfield(): THREE.Group {
     positions[i * 3 + 2] = by * sinT + bz * cosT;
 
     const c = pickStarColor();
-    const dim = 0.25 + rng() * 0.42;
+    const dim = 0.28 + rng() * 0.42;
     colors[i * 3] = c.r * dim;
     colors[i * 3 + 1] = c.g * dim;
     colors[i * 3 + 2] = c.b * dim;
-    sizes[i] = 1.05 + rng() * 1.45;
+    sizes[i] = 1.05 + rng() * 1.4;
     phases[i] = rng() * Math.PI * 2;
   }
 
@@ -112,16 +112,18 @@ export function createDeepStarfield(): THREE.Group {
   const mat = new THREE.ShaderMaterial({
     uniforms: {
       uMap: { value: getCrispStarTexture() },
+      uMaxSize: { value: mobile ? 6.0 : 8.0 },
     },
     vertexShader: /* glsl */ `
       attribute vec3 aColor;
       attribute float aSize;
       attribute float aPhase;
+      uniform float uMaxSize;
       varying vec3 vColor;
       void main() {
         vColor = aColor;
         vec4 mv = modelViewMatrix * vec4(position, 1.0);
-        gl_PointSize = clamp(aSize, 1.0, 9.0);
+        gl_PointSize = clamp(aSize, 1.0, uMaxSize);
         gl_Position = projectionMatrix * mv;
       }
     `,
@@ -163,6 +165,7 @@ export function createMilkyWayGalaxy(center: [number, number, number]): MilkyWay
   const group = new THREE.Group();
   group.position.set(center[0], center[1], center[2]);
   const rng = mulberry32(424242);
+  const mobile = isMobileDevice();
 
   // Target Solar System world pos [0,0,0] relative to galactic center
   const sunLocalX = -center[0];
@@ -177,7 +180,8 @@ export function createMilkyWayGalaxy(center: [number, number, number]): MilkyWay
   // Lock arm 0 mathematically so its spiral ridge passes RIGHT through Earth's Solar System!
   const armBase0 = sunAngle - windK * Math.log(sunR / r0);
 
-  const starCount = 23500;
+  const starCount = mobile ? 6800 : 16200;
+  const sizeBoost = mobile ? 1.42 : 1.08;
   const positions = new Float32Array(starCount * 3);
   const colors = new Float32Array(starCount * 3);
   const sizes = new Float32Array(starCount);
@@ -190,7 +194,8 @@ export function createMilkyWayGalaxy(center: [number, number, number]): MilkyWay
   const youngKnot = new THREE.Color('#b6e0ff');
   const h2Copper = new THREE.Color('#e08452');
 
-  const bulgeCount = 3800;
+  const bulgeCount = mobile ? 1200 : 2800;
+  const haloCount = mobile ? 550 : 1400;
   const barAngle = armBase0 + 0.5;
   const cosBar = Math.cos(barAngle);
   const sinBar = Math.sin(barAngle);
@@ -204,7 +209,6 @@ export function createMilkyWayGalaxy(center: [number, number, number]): MilkyWay
     const col = new THREE.Color();
 
     if (i < bulgeCount) {
-      // Crisp luminous cream-gold barred galactic bulge (tighter so arms stay dominant!)
       const u = Math.pow(rng(), 1.75);
       const bx = (rng() - 0.5) * 2 * u * 640;
       const bz = (rng() - 0.5) * 2 * u * 255;
@@ -213,17 +217,15 @@ export function createMilkyWayGalaxy(center: [number, number, number]): MilkyWay
       z = bx * sinBar + bz * cosBar;
       y = by;
       col.copy(coreWhite).lerp(barGold, Math.min(1, u * 1.15));
-      size = 24 + rng() * 44;
+      size = (24 + rng() * 44) * sizeBoost;
       alpha = 0.36 + (1 - u) * 0.48;
-    } else if (i < starCount - 1900) {
-      // 4 crisp logarithmic spiral arms (arm 0 sweeps directly through Orion / Earth at [0,0,0]!)
+    } else if (i < starCount - haloCount) {
       const armIdx = i % 4;
       const isMinor = armIdx === 1 || armIdx === 3;
       const u = Math.pow(rng(), 0.72);
       const rad = r0 * 0.78 + u * (galaxyRadius - r0 * 0.78);
       const logPhase = windK * Math.log(Math.max(rad, 80) / r0);
       const baseAngle = armBase0 + (armIdx * Math.PI) / 2;
-      // Tighter Gaussian-like scatter so dark inter-arm dust lanes pop clearly!
       const spread = (rng() + rng() + rng() - 1.5) * (0.16 + u * 0.25) * (isMinor ? 1.18 : 0.85);
       const ang = baseAngle + logPhase + spread;
 
@@ -239,23 +241,21 @@ export function createMilkyWayGalaxy(center: [number, number, number]): MilkyWay
         col.copy(midAmber).lerp(armBlue, Math.min(1, (radNorm - 0.22) / 0.56));
       }
 
-      // Luminous OB star knots & vivid H-II copper-amber regions along arm ridges
       const rPick = rng();
       const majorBoost = isMinor ? 0.74 : 1.08;
       if (rPick > 0.88 && radNorm > 0.2) {
         col.lerp(youngKnot, 0.78);
-        size = (46 + rng() * 44) * majorBoost;
+        size = (46 + rng() * 44) * majorBoost * sizeBoost;
         alpha = Math.min(0.98, 0.92 * majorBoost);
       } else if (rPick > 0.81 && radNorm > 0.24 && Math.abs(spread) < 0.14) {
         col.copy(h2Copper).lerp(midAmber, 0.28);
-        size = (52 + rng() * 54) * majorBoost;
+        size = (52 + rng() * 54) * majorBoost * sizeBoost;
         alpha = Math.min(0.9, 0.74 * majorBoost);
       } else {
-        size = (26 + rng() * 40) * majorBoost;
-        alpha = Math.min(0.94, (0.56 + rng() * 0.36) * majorBoost * (1 - radNorm * 0.16));
+        size = (26 + rng() * 40) * majorBoost * sizeBoost;
+        alpha = Math.min(0.95, (0.56 + rng() * 0.36) * majorBoost * (1 - radNorm * 0.16) * (mobile ? 1.15 : 1));
       }
     } else {
-      // Sparse outer halo stars for majestic 3D depth
       const rad = 600 + rng() * galaxyRadius * 1.12;
       const th = rng() * Math.PI * 2;
       const ph = (rng() - 0.5) * 0.42;
@@ -263,7 +263,7 @@ export function createMilkyWayGalaxy(center: [number, number, number]): MilkyWay
       y = Math.sin(ph) * rad * 0.42;
       z = Math.sin(th) * Math.cos(ph) * rad;
       col.copy(barGold).lerp(armBlue, rng() * 0.75);
-      size = 18 + rng() * 26;
+      size = (18 + rng() * 26) * sizeBoost;
       alpha = 0.24 + rng() * 0.22;
     }
 
@@ -288,6 +288,7 @@ export function createMilkyWayGalaxy(center: [number, number, number]): MilkyWay
       uMap: { value: getCrispStarTexture() },
       uOpacity: { value: 1.0 },
       uTime: { value: 0 },
+      uMaxSize: { value: mobile ? 18.0 : 28.0 },
     },
     vertexShader: /* glsl */ `
       attribute vec3 aColor;
@@ -296,12 +297,13 @@ export function createMilkyWayGalaxy(center: [number, number, number]): MilkyWay
       varying vec3 vColor;
       varying float vAlpha;
       uniform float uTime;
+      uniform float uMaxSize;
       void main() {
         vColor = aColor;
         vAlpha = aAlpha * (0.94 + 0.06 * sin(uTime * 0.8 + position.x * 0.015 + position.z * 0.012));
         vec4 mv = modelViewMatrix * vec4(position, 1.0);
         float dist = max(-mv.z, 1.0);
-        gl_PointSize = clamp((aSize * 780.0) / dist, 1.8, 34.0);
+        gl_PointSize = clamp((aSize * 760.0) / dist, 1.8, uMaxSize);
         gl_Position = projectionMatrix * mv;
       }
     `,
@@ -313,7 +315,7 @@ export function createMilkyWayGalaxy(center: [number, number, number]): MilkyWay
       void main() {
         vec4 tex = texture2D(uMap, gl_PointCoord);
         float a = tex.a * vAlpha * uOpacity;
-        if (a < 0.004) discard;
+        if (a < 0.005) discard;
         vec3 col = vColor * a * 1.42;
         gl_FragColor = vec4(col / (1.0 + col * 0.28), a);
       }
@@ -326,8 +328,8 @@ export function createMilkyWayGalaxy(center: [number, number, number]): MilkyWay
   const starPoints = new THREE.Points(starGeo, starMat);
   group.add(starPoints);
 
-  // 2,600 luminous dust/nebula puff ribbons tracing the spiral arm ridges
-  const dustCount = 2600;
+  // Luminous dust/nebula puff ribbons tracing spiral ridges (capped point sizes for Adreno/Mali GPUs!)
+  const dustCount = mobile ? 650 : 1800;
   const dPos = new Float32Array(dustCount * 3);
   const dCol = new Float32Array(dustCount * 3);
   const dSize = new Float32Array(dustCount);
@@ -354,8 +356,8 @@ export function createMilkyWayGalaxy(center: [number, number, number]): MilkyWay
     dCol[i * 3] = c.r;
     dCol[i * 3 + 1] = c.g;
     dCol[i * 3 + 2] = c.b;
-    dSize[i] = 360 + rng() * 540;
-    dAlpha[i] = (0.078 + rng() * 0.068) * (isMinor ? 0.68 : 1.08);
+    dSize[i] = (340 + rng() * 480) * (mobile ? 1.25 : 1.0);
+    dAlpha[i] = (0.088 + rng() * 0.072) * (isMinor ? 0.68 : 1.1) * (mobile ? 1.35 : 1.0);
   }
 
   const dustGeo = new THREE.BufferGeometry();
@@ -368,11 +370,13 @@ export function createMilkyWayGalaxy(center: [number, number, number]): MilkyWay
     uniforms: {
       uMap: { value: getNebulaPuffTexture() },
       uOpacity: { value: 1.0 },
+      uMaxSize: { value: mobile ? 36.0 : 96.0 },
     },
     vertexShader: /* glsl */ `
       attribute vec3 aColor;
       attribute float aSize;
       attribute float aAlpha;
+      uniform float uMaxSize;
       varying vec3 vColor;
       varying float vAlpha;
       void main() {
@@ -380,7 +384,7 @@ export function createMilkyWayGalaxy(center: [number, number, number]): MilkyWay
         vAlpha = aAlpha;
         vec4 mv = modelViewMatrix * vec4(position, 1.0);
         float dist = max(-mv.z, 1.0);
-        gl_PointSize = clamp((aSize * 620.0) / dist, 4.0, 220.0);
+        gl_PointSize = clamp((aSize * 580.0) / dist, 3.0, uMaxSize);
         gl_Position = projectionMatrix * mv;
       }
     `,
@@ -392,8 +396,8 @@ export function createMilkyWayGalaxy(center: [number, number, number]): MilkyWay
       void main() {
         vec4 tex = texture2D(uMap, gl_PointCoord);
         float a = tex.a * vAlpha * uOpacity;
-        if (a < 0.002) discard;
-        vec3 col = vColor * tex.rgb * a * 1.15;
+        if (a < 0.004) discard;
+        vec3 col = vColor * tex.rgb * a * 1.18;
         gl_FragColor = vec4(col / (1.0 + col * 0.35), a);
       }
     `,
@@ -461,7 +465,6 @@ export function createMilkyWayGalaxy(center: [number, number, number]): MilkyWay
     },
     update: (elapsed: number) => {
       starMat.uniforms.uTime.value = elapsed;
-      // Keep spiral arms locked to Earth's Orion Arm at [0,0,0] while softly breathing the core
       if (currentAlpha > 0.005) {
         const pulse = 1 + Math.sin(elapsed * 0.45) * 0.025;
         coreSprite.scale.set(980 * pulse, 780 * pulse, 1);
@@ -486,6 +489,7 @@ export function createMilkyWayGalaxy(center: [number, number, number]): MilkyWay
 
 export function createSolarOrbitLines(nodes: UniverseNode[]): THREE.Group {
   const group = new THREE.Group();
+  const mobile = isMobileDevice();
 
   let marsR = 35;
   let jupiterR = 58;
@@ -498,7 +502,7 @@ export function createSolarOrbitLines(nodes: UniverseNode[]): THREE.Group {
     if (node.id === 'jupiter') jupiterR = node.orbit.radius;
 
     const r = node.orbit.radius;
-    const segs = 180;
+    const segs = mobile ? 96 : 160;
     const pts: THREE.Vector3[] = [];
     for (let s = 0; s < segs; s++) {
       const a = (s / segs) * Math.PI * 2;
@@ -520,11 +524,11 @@ export function createSolarOrbitLines(nodes: UniverseNode[]): THREE.Group {
     group.add(loop);
   }
 
-  // Asteroid Belt (~1,900 clearly legible warm rock-gold particles between Mars & Jupiter)
+  // Asteroid Belt (700 mobile / 1,600 desktop warm rock-gold particles between Mars & Jupiter)
   const rng = mulberry32(1801);
   const innerBelt = marsR + 4.2;
   const outerBelt = Math.max(innerBelt + 4, jupiterR - 5.2);
-  const beltCount = 1900;
+  const beltCount = mobile ? 700 : 1600;
   const bPos = new Float32Array(beltCount * 3);
   const bCol = new Float32Array(beltCount * 3);
   const bSize = new Float32Array(beltCount);
@@ -545,7 +549,7 @@ export function createSolarOrbitLines(nodes: UniverseNode[]): THREE.Group {
     bCol[i * 3] = c.r * dim;
     bCol[i * 3 + 1] = c.g * dim;
     bCol[i * 3 + 2] = c.b * dim;
-    bSize[i] = 0.95 + rng() * 1.1;
+    bSize[i] = (0.95 + rng() * 1.1) * (mobile ? 1.25 : 1.0);
   }
 
   const beltGeo = new THREE.BufferGeometry();
@@ -554,16 +558,20 @@ export function createSolarOrbitLines(nodes: UniverseNode[]): THREE.Group {
   beltGeo.setAttribute('aSize', new THREE.BufferAttribute(bSize, 1));
 
   const beltMat = new THREE.ShaderMaterial({
-    uniforms: { uMap: { value: getCrispStarTexture() } },
+    uniforms: {
+      uMap: { value: getCrispStarTexture() },
+      uMaxSize: { value: mobile ? 5.0 : 7.0 },
+    },
     vertexShader: /* glsl */ `
       attribute vec3 aColor;
       attribute float aSize;
+      uniform float uMaxSize;
       varying vec3 vColor;
       void main() {
         vColor = aColor;
         vec4 mv = modelViewMatrix * vec4(position, 1.0);
         float dist = max(-mv.z, 1.0);
-        gl_PointSize = clamp((aSize * 340.0) / dist, 1.6, 7.5);
+        gl_PointSize = clamp((aSize * 340.0) / dist, 1.5, uMaxSize);
         gl_Position = projectionMatrix * mv;
       }
     `,
