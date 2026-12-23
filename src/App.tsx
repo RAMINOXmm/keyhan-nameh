@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import './App.css';
+import { ErrorBoundary } from './components/ErrorBoundary';
 import { ExploreView } from './components/ExploreView';
 import { Header, type RouteTab } from './components/Header';
 import { HomeView } from './components/HomeView';
@@ -12,6 +13,8 @@ import { UniverseView } from './components/UniverseView';
 import { ALL_OBJECTS, OBJECTS_BY_ID } from './data/catalog';
 import type { CategoryId } from './types/cosmos';
 import { toFa } from './utils/format';
+
+export const APP_BUILD_TAG = 'v4';
 
 const STORAGE_KEY = 'keyhan-nameh-bookmarks-v1';
 
@@ -241,76 +244,84 @@ export default function App() {
 
   if (isUniverseFullscreen) {
     return (
-      <UniverseView
-        initialObjectId={universeTargetId}
-        bookmarkedIds={bookmarkedIds}
-        onBack={exitUniverse}
-        onOpenObjectDetail={selectObject}
-        onOpenExplore={() => navigate('explore')}
-        onToggleBookmark={toggleBookmark}
-        onObjectChange={handleUniverseObjectChange}
-      />
+      <ErrorBoundary
+        scope="جهان 3D"
+        onReset={exitUniverse}
+        resetLabel="بازگشت به کیهان‌نامه"
+      >
+        <UniverseView
+          initialObjectId={universeTargetId}
+          bookmarkedIds={bookmarkedIds}
+          onBack={exitUniverse}
+          onOpenObjectDetail={selectObject}
+          onOpenExplore={() => navigate('explore')}
+          onToggleBookmark={toggleBookmark}
+          onObjectChange={handleUniverseObjectChange}
+        />
+      </ErrorBoundary>
     );
   }
 
   return (
-    <div className="app-shell">
-      <Header
-        activeTab={activeTab}
-        onNavigate={navigate}
-        onOpenBookmarks={openBookmarks}
-        bookmarkCount={bookmarkedIds.size}
-      />
+    <ErrorBoundary scope="کیهان‌نامه" onReset={() => navigate('home')} resetLabel="بازگشت به خانه">
+      <div className="app-shell">
+        <Header
+          activeTab={activeTab}
+          onNavigate={navigate}
+          onOpenBookmarks={openBookmarks}
+          bookmarkCount={bookmarkedIds.size}
+        />
 
-      <main className="main-content">
-        {selectedObject ? (
-          <ObjectDetail
-            object={selectedObject}
-            isBookmarked={bookmarkedIds.has(selectedObject.id)}
-            bookmarkedIds={bookmarkedIds}
-            onBack={handleBackFromDetail}
-            onToggleBookmark={toggleBookmark}
-            onSelectObject={selectObject}
-            onOpenUniverse={openUniverse}
-          />
-        ) : activeTab === 'home' ? (
-          <HomeView
-            bookmarkedIds={bookmarkedIds}
-            onNavigate={navigate}
-            onSelectCategory={openCategory}
-            onSelectObject={selectObject}
-            onToggleBookmark={toggleBookmark}
-            onOpenUniverse={openUniverse}
-          />
-        ) : activeTab === 'explore' ? (
-          <ExploreView
-            initialCategory={exploreCategory}
-            bookmarkedIds={bookmarkedIds}
-            onCategoryChange={setExploreCategory}
-            onSelectObject={selectObject}
-            onToggleBookmark={toggleBookmark}
-          />
-        ) : activeTab === 'nasa' ? (
-          <NasaLiveView />
-        ) : activeTab === 'lab' ? (
-          <LabView onOpenUniverse={openUniverse} />
-        ) : (
-          <TimelineView onSelectObject={selectObject} />
-        )}
-      </main>
+        <main className="main-content">
+          {selectedObject ? (
+            <ObjectDetail
+              object={selectedObject}
+              isBookmarked={bookmarkedIds.has(selectedObject.id)}
+              bookmarkedIds={bookmarkedIds}
+              onBack={handleBackFromDetail}
+              onToggleBookmark={toggleBookmark}
+              onSelectObject={selectObject}
+              onOpenUniverse={openUniverse}
+            />
+          ) : activeTab === 'home' ? (
+            <HomeView
+              bookmarkedIds={bookmarkedIds}
+              onNavigate={navigate}
+              onSelectCategory={openCategory}
+              onSelectObject={selectObject}
+              onToggleBookmark={toggleBookmark}
+              onOpenUniverse={openUniverse}
+            />
+          ) : activeTab === 'explore' ? (
+            <ExploreView
+              initialCategory={exploreCategory}
+              bookmarkedIds={bookmarkedIds}
+              onCategoryChange={setExploreCategory}
+              onSelectObject={selectObject}
+              onToggleBookmark={toggleBookmark}
+            />
+          ) : activeTab === 'nasa' ? (
+            <NasaLiveView />
+          ) : activeTab === 'lab' ? (
+            <LabView onOpenUniverse={openUniverse} />
+          ) : (
+            <TimelineView onSelectObject={selectObject} />
+          )}
+        </main>
 
-      <footer className="site-footer">
-        <div className="container footer-inner">
-          <span>
-            <strong>کیهان‌نامه</strong> — {toFa(ALL_OBJECTS.length)} مدخل علمی تأییدشده • ویرایش دسامبر ۲۰۲۶
-          </span>
-          <span>
-            منابع داده: NASA Exoplanet Archive • ESA Gaia DR4 • ESA/NASA JWST • Chandra • EHT
-          </span>
-        </div>
-      </footer>
+        <footer className="site-footer">
+          <div className="container footer-inner">
+            <span>
+              <strong>کیهان‌نامه</strong> — {toFa(ALL_OBJECTS.length)} مدخل علمی تأییدشده • ویرایش دسامبر ۲۰۲۶ • <span className="ltr">{APP_BUILD_TAG}</span>
+            </span>
+            <span>
+              منابع داده: NASA Exoplanet Archive • ESA Gaia DR4 • ESA/NASA JWST • Chandra • EHT
+            </span>
+          </div>
+        </footer>
 
-      <MobileNav activeTab={activeTab} onNavigate={navigate} />
-    </div>
+        <MobileNav activeTab={activeTab} onNavigate={navigate} />
+      </div>
+    </ErrorBoundary>
   );
 }

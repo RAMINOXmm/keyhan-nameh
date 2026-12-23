@@ -31,6 +31,17 @@ export interface LavaTextureSet {
 
 const textureCache = new Map<string, THREE.CanvasTexture>();
 
+export type TextureQualityTier = 'high' | 'medium' | 'low';
+
+export function getTextureQualityTier(): TextureQualityTier {
+  if (typeof window === 'undefined') return 'high';
+  const w = window.innerWidth || 0;
+  const cores = typeof navigator !== 'undefined' ? navigator.hardwareConcurrency || 4 : 4;
+  if (w >= 900 && cores >= 4) return 'high';
+  if (cores >= 6) return 'medium';
+  return 'low';
+}
+
 export function isMobileDevice(): boolean {
   if (typeof window === 'undefined') return false;
   const w = window.innerWidth;
@@ -41,7 +52,13 @@ export function isMobileDevice(): boolean {
 }
 
 function texDims(desktopW: number, desktopH: number, mobileW: number, mobileH: number): [number, number] {
-  return isMobileDevice() ? [mobileW, mobileH] : [desktopW, desktopH];
+  const tier = getTextureQualityTier();
+  if (tier === 'high') return [desktopW, desktopH];
+  if (tier === 'medium') {
+    // Modern 6+ core Android/iOS phones get full desktop texture clarity because streaming keeps VRAM tiny!
+    return [desktopW, desktopH];
+  }
+  return [mobileW, mobileH];
 }
 
 // ---------------------------------------------------------------------------
@@ -347,10 +364,10 @@ export function getEarthTextures(maxAnisotropy = 4): EarthTextureSet {
     return { diffuse: cDiff, bump: cBump, roughness: cRough, clouds: cClouds, night: cNight };
   }
 
-  const mobile = isMobileDevice();
-  const [w, h] = mobile ? [512, 256] : [768, 384];
-  const contOct = mobile ? 2 : 3;
-  const swirlOct = mobile ? 2 : 3;
+  const qTier = getTextureQualityTier();
+  const [w, h] = qTier === 'low' ? [512, 256] : [768, 384];
+  const contOct = qTier === 'low' ? 2 : 3;
+  const swirlOct = qTier === 'low' ? 2 : 3;
   const trig = buildTrigTables(w, h);
   const [diffCanvas, diffCtx] = makeCanvas(w, h);
   const [bumpCanvas, bumpCtx] = makeCanvas(w, h);
@@ -1476,6 +1493,26 @@ export function getCrispStarTexture(): THREE.CanvasTexture {
   const tex = configureTexture(canvas, true, 1, THREE.ClampToEdgeWrapping, THREE.ClampToEdgeWrapping);
   textureCache.set('crisp_star', tex);
   return tex;
+}
+
+/** Selectively dispose and remove cached textures matching given prefixes (for LRU tier eviction). */
+export function releaseTexturesByPrefix(prefixes: readonly string[]): number {
+  let released = 0;
+  for (const key of Array.from(textureCache.keys())) {
+    if (prefixes.some((p) => key === p || key.startsWith(`${p}_`))) {
+      const tex = textureCache.get(key);
+      if (tex) {
+        tex.dispose();
+        textureCache.delete(key);
+        released++;
+      }
+    }
+  }
+  return released;
+}
+
+export function getTextureCacheCount(): number {
+  return textureCache.size;
 }
 
 /** Disposes all shared cached textures (call only when tearing down the whole engine permanently). */

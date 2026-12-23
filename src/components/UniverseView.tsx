@@ -156,6 +156,7 @@ export function UniverseView({
   }));
   const labelsListenerRef = useRef<((next: ProjectedLabel[]) => void) | null>(null);
   const [isInitializing, setIsInitializing] = useState(true);
+  const [initStage, setInitStage] = useState('در حال بررسی گرافیک دستگاه...');
   const [retryToken, setRetryToken] = useState(0);
   const [contextError, setContextError] = useState<string | null>(null);
 
@@ -189,15 +190,70 @@ export function UniverseView({
     return () => window.clearTimeout(timer);
   }, [isInitializing]);
 
-  // Mount / unmount the Three.js UniverseEngine after yielding one paint tick via setTimeout (works even if rAF is throttled in WebView)
+  // Mount / unmount the Three.js UniverseEngine with pre-flight WebGL check, error trap & watchdog
   useEffect(() => {
     const container = hostRef.current;
     if (!container) return;
 
     const startId = initialMountTargetRef.current;
     let cancelled = false;
+    let initialized = false;
+
+    const failInit = (msg: string) => {
+      if (cancelled) return;
+      initialized = true;
+      setIsInitializing(false);
+      setContextError(msg);
+    };
+
+    const onWindowError = (ev: ErrorEvent) => {
+      if (!initialized && !cancelled) {
+        failInit(`خطای اجرا: ${ev.message || 'Unknown error'}`);
+      }
+    };
+    const onUnhandled = (ev: PromiseRejectionEvent) => {
+      if (!initialized && !cancelled) {
+        const reason = ev.reason instanceof Error ? ev.reason.message : String(ev.reason ?? 'Promise error');
+        failInit(`خطای غیرهمگام: ${reason}`);
+      }
+    };
+    window.addEventListener('error', onWindowError);
+    window.addEventListener('unhandledrejection', onUnhandled);
+
+    const watchdogTimer = window.setTimeout(() => {
+      if (!cancelled && !initialized) {
+        failInit(`زمان آماده‌سازی سه‌بعدی بیش از حد طول کشید (مرحله: ${startId ?? 'earth'}). احتمالاً WebGL2 در WebView اندروید متوقف شده است.`);
+      }
+    }, 5500);
+
+    setInitStage('در حال بررسی پشتیبانی WebGL2...');
+
     const startTimer = window.setTimeout(() => {
       if (cancelled) return;
+
+      // Pre-flight probe so we surface a clear diagnostic instead of a blank black screen
+      try {
+        const probe = document.createElement('canvas');
+        const gl2 =
+          probe.getContext('webgl2', { antialias: false, alpha: false }) ||
+          probe.getContext('webgl2');
+        if (!gl2) {
+          const gl1 = probe.getContext('webgl') || probe.getContext('experimental-webgl');
+          if (gl1) {
+            failInit(
+              'WebView این دستگاه فقط از WebGL 1 پشتیبانی می‌کند، اما موتور Three.js نسخه ۱۸۸ به WebGL 2 نیاز دارد. لطفاً فایل را در مرورگر Chrome باز کنید.'
+            );
+          } else {
+            failInit('گرافیک WebGL در این مرورگر یا WebView غیرفعال است.');
+          }
+          return;
+        }
+      } catch (probeErr) {
+        failInit(probeErr instanceof Error ? `خطا در بررسی WebGL: ${probeErr.message}` : 'خطا در بررسی WebGL');
+        return;
+      }
+
+      setInitStage('در حال ساخت زمین و آسمان...');
       let engine: UniverseEngine | null = null;
       try {
         engine = new UniverseEngine(
@@ -247,18 +303,14 @@ export function UniverseView({
               labelsListenerRef.current?.(nextLabels);
             },
             onContextError: (msg: string) => {
-              if (cancelled) return;
-              setIsInitializing(false);
-              setContextError(msg);
+              failInit(msg);
             },
           },
           startId
         );
       } catch (err) {
-        if (cancelled) return;
         const msg = err instanceof Error ? err.message : 'خطا در راه‌اندازی WebGL';
-        setIsInitializing(false);
-        setContextError(msg);
+        failInit(msg);
         return;
       }
 
@@ -267,6 +319,8 @@ export function UniverseView({
         return;
       }
 
+      initialized = true;
+      window.clearTimeout(watchdogTimer);
       engineRef.current = engine;
       setSnapshot(engine.getSnapshot());
       setIsInitializing(false);
@@ -283,6 +337,9 @@ export function UniverseView({
     return () => {
       cancelled = true;
       window.clearTimeout(startTimer);
+      window.clearTimeout(watchdogTimer);
+      window.removeEventListener('error', onWindowError);
+      window.removeEventListener('unhandledrejection', onUnhandled);
       if (engineRef.current) {
         engineRef.current.dispose();
         engineRef.current = null;
@@ -539,9 +596,9 @@ export function UniverseView({
             <div className="uv-loading-orbit" aria-hidden="true">
               <div className="uv-loading-core" />
             </div>
-            <div className="uv-loading-title">در حال آماده‌سازی جهان سه‌بعدی...</div>
+            <div className="uv-loading-title">در حال آماده‌سازی جهان 3D...</div>
             <div className="uv-loading-sub">
-              ابتدا زمین و ماه با بافت بهینه‌شده بارگذاری می‌شوند؛ سایر مقیاس‌ها در پس‌زمینه آماده می‌شوند.
+              {initStage}
             </div>
             <div className="uv-loading-bar" aria-hidden="true">
               <div className="uv-loading-bar-fill" />
@@ -549,6 +606,9 @@ export function UniverseView({
             <button type="button" className="uv-loading-cancel" onClick={onBack}>
               بازگشت به کیهان‌نامه
             </button>
+            <div style={{ fontSize: '10px', color: 'var(--text-muted)', opacity: 0.7 }} dir="ltr">
+              Build v4 • Streaming LOD
+            </div>
           </div>
         </div>
       )}
