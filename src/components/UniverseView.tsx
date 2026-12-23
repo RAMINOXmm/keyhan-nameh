@@ -1,0 +1,1021 @@
+import {
+  AlertTriangle,
+  ArrowRight,
+  Bookmark,
+  BookOpen,
+  ChevronDown,
+  ChevronLeft,
+  ChevronRight,
+  ChevronUp,
+  Compass,
+  Eye,
+  EyeOff,
+  Gauge,
+  Globe,
+  Pause,
+  Play,
+  Search,
+  Tag,
+  X,
+} from 'lucide-react';
+import {
+  useCallback,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+  type KeyboardEvent as ReactKeyboardEvent,
+  type PointerEvent as ReactPointerEvent,
+} from 'react';
+import { ALL_OBJECTS, OBJECTS_BY_ID } from '../data/catalog';
+import { CATEGORIES } from '../data/categories';
+import { SCALE_TIERS, UNIVERSE_NODE_MAP } from '../data/universeCoords';
+import type { CategoryId } from '../types/cosmos';
+import type { ProjectedLabel, ScaleTierId, UniverseSnapshot } from '../types/universe';
+import { UniverseEngine } from '../universe/UniverseEngine';
+import { formatLightTravel, toFa } from '../utils/format';
+import './UniverseView.css';
+
+interface UniverseViewProps {
+  initialObjectId?: string | null;
+  bookmarkedIds: Set<string>;
+  onBack: () => void;
+  onOpenObjectDetail: (id: string) => void;
+  onOpenExplore: () => void;
+  onToggleBookmark: (id: string) => void;
+  onObjectChange?: (id: string | null) => void;
+}
+
+type DrawerFilter = CategoryId | 'all' | 'saved';
+
+const SPEED_STEPS = [0.5, 1, 3] as const;
+
+const TIER_SHORT_LABELS: Record<ScaleTierId, string> = {
+  0: 'زمین',
+  1: 'منظومه شمسی',
+  2: 'همسایگی',
+  3: 'راه شیری',
+  4: 'کیهان دور',
+};
+
+const TIER_TICK_STOPS = [14, 38, 62, 82];
+
+function formatSpeedFa(speed: number): string {
+  if (speed === 0.5) return '۰.۵×';
+  return `${toFa(speed)}×`;
+}
+
+function clamp(v: number, min: number, max: number): number {
+  return Math.max(min, Math.min(max, v));
+}
+
+function isDesktopViewport(): boolean {
+  return typeof window !== 'undefined' && window.innerWidth >= 900;
+}
+
+function isCompactMobile(): boolean {
+  return typeof window !== 'undefined' && window.innerWidth < 640;
+}
+
+export function UniverseView({
+  initialObjectId = null,
+  bookmarkedIds,
+  onBack,
+  onOpenObjectDetail,
+  onOpenExplore,
+  onToggleBookmark,
+  onObjectChange,
+}: UniverseViewProps) {
+  const hostRef = useRef<HTMLDivElement | null>(null);
+  const engineRef = useRef<UniverseEngine | null>(null);
+  const sliderTrackRef = useRef<HTMLDivElement | null>(null);
+  const isDraggingSliderRef = useRef(false);
+  const initialMountTargetRef = useRef<string | null>(initialObjectId ?? 'earth');
+  const onObjectChangeRef = useRef(onObjectChange);
+  useEffect(() => {
+    onObjectChangeRef.current = onObjectChange;
+  }, [onObjectChange]);
+
+  const [snapshot, setSnapshot] = useState<UniverseSnapshot>(() => ({
+    activeObjectId: initialObjectId && OBJECTS_BY_ID.has(initialObjectId) ? initialObjectId : 'earth',
+    activeTier: 0,
+    zoomLevel: 6,
+    distanceLabel: 'زمین و ماه',
+    isPaused: false,
+    speed: 1,
+    showLabels: true,
+  }));
+  const [labels, setLabels] = useState<ProjectedLabel[]>([]);
+  const [contextError, setContextError] = useState<string | null>(null);
+
+  const [uiHidden, setUiHidden] = useState(false);
+  const [drawerOpen, setDrawerOpen] = useState(false);
+  const [drawerFilter, setDrawerFilter] = useState<DrawerFilter>('all');
+  const [searchQuery, setSearchQuery] = useState('');
+
+  // Desktop/tablet (>=640px) opens expanded; narrow phones (<640px) keep sleek 1-row pill bar until expanded
+  const [dismissedObjectId, setDismissedObjectId] = useState<string | null>(null);
+  const [cardExpanded, setCardExpanded] = useState<boolean>(() => !isCompactMobile());
+
+  const [hintVisible, setHintVisible] = useState(true);
+  const dismissHint = useCallback(() => {
+    setHintVisible((prev) => (prev ? false : prev));
+  }, []);
+
+  // Prevent body scroll bounce while the full-viewport 3D canvas is active
+  useEffect(() => {
+    const prevOverflow = document.body.style.overflow;
+    document.body.style.overflow = 'hidden';
+    return () => {
+      document.body.style.overflow = prevOverflow;
+    };
+  }, []);
+
+  // Gently fade out first-load gesture hint after 10 seconds
+  useEffect(() => {
+    const timer = window.setTimeout(() => setHintVisible(false), 10000);
+    return () => window.clearTimeout(timer);
+  }, []);
+
+  // Mount / unmount the Three.js UniverseEngine
+  useEffect(() => {
+    const container = hostRef.current;
+    if (!container) return;
+
+    const startId = initialMountTargetRef.current;
+
+    try {
+      const engine = new UniverseEngine(
+        container,
+        {
+          onSelect: (id: string | null) => {
+            if (id && OBJECTS_BY_ID.has(id)) {
+              initialMountTargetRef.current = id;
+              setDismissedObjectId(null);
+              setCardExpanded(!isCompactMobile());
+              dismissHint();
+              onObjectChangeRef.current?.(id);
+            } else if (id === null) {
+              initialMountTargetRef.current = null;
+              onObjectChangeRef.current?.(null);
+            }
+          },
+          onStateChange: (snap: UniverseSnapshot) => {
+            setSnapshot((prev) => {
+              if (isDraggingSliderRef.current) {
+                return { ...snap, zoomLevel: prev.zoomLevel };
+              }
+              return snap;
+            });
+          },
+          onLabelsUpdate: (nextLabels: ProjectedLabel[]) => {
+            setLabels(nextLabels);
+          },
+          onContextError: (msg: string) => {
+            setContextError(msg);
+          },
+        },
+        startId
+      );
+
+      engineRef.current = engine;
+      setSnapshot(engine.getSnapshot());
+      if (startId && OBJECTS_BY_ID.has(startId)) {
+        onObjectChangeRef.current?.(startId);
+      }
+    } catch (err) {
+      const msg = err instanceof Error ? err.message : 'خطا در راه‌اندازی WebGL';
+      setContextError(msg);
+    }
+
+    return () => {
+      if (engineRef.current) {
+        engineRef.current.dispose();
+        engineRef.current = null;
+      }
+    };
+  }, [dismissHint]);
+
+  // Fly to updated initialObjectId if prop changes while mounted
+  useEffect(() => {
+    if (!engineRef.current) return;
+    if (!initialObjectId || initialObjectId === initialMountTargetRef.current) return;
+    if (!OBJECTS_BY_ID.has(initialObjectId)) return;
+    initialMountTargetRef.current = initialObjectId;
+    engineRef.current.flyToObject(initialObjectId);
+  }, [initialObjectId]);
+
+  // Escape key closes drawer first, then collapses/closes UI overlays
+  useEffect(() => {
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') {
+        if (drawerOpen) {
+          setDrawerOpen(false);
+        } else if (uiHidden) {
+          setUiHidden(false);
+        }
+      }
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, [drawerOpen, uiHidden]);
+
+  const flyToObject = useCallback(
+    (id: string, options?: { closeDrawer?: boolean; preserveExpanded?: boolean }) => {
+      if (!OBJECTS_BY_ID.has(id)) return;
+      const closeDrawer = options?.closeDrawer ?? true;
+      const preserveExpanded = options?.preserveExpanded ?? false;
+      dismissHint();
+      setDismissedObjectId(null);
+      if (!preserveExpanded) {
+        setCardExpanded(!isCompactMobile());
+      }
+      if (closeDrawer) {
+        setDrawerOpen(false);
+      }
+      initialMountTargetRef.current = id;
+      engineRef.current?.flyToObject(id);
+      onObjectChangeRef.current?.(id);
+    },
+    [dismissHint]
+  );
+
+  const handleGoToTier = useCallback(
+    (tier: ScaleTierId) => {
+      dismissHint();
+      if (tier === 0) {
+        setDismissedObjectId(null);
+        setCardExpanded(!isCompactMobile());
+        initialMountTargetRef.current = 'earth';
+        onObjectChangeRef.current?.('earth');
+      }
+      engineRef.current?.goToTier(tier);
+    },
+    [dismissHint]
+  );
+
+  const handleResetToEarth = useCallback(() => {
+    dismissHint();
+    setDismissedObjectId(null);
+    setCardExpanded(!isCompactMobile());
+    initialMountTargetRef.current = 'earth';
+    engineRef.current?.resetToEarth();
+    onObjectChangeRef.current?.('earth');
+  }, [dismissHint]);
+
+  const handleTogglePause = useCallback(() => {
+    const next = !snapshot.isPaused;
+    engineRef.current?.setPaused(next);
+    setSnapshot((prev) => ({ ...prev, isPaused: next }));
+  }, [snapshot.isPaused]);
+
+  const handleCycleSpeed = useCallback(() => {
+    const idx = SPEED_STEPS.findIndex((s) => Math.abs(s - snapshot.speed) < 0.01);
+    const next = SPEED_STEPS[(idx + 1) % SPEED_STEPS.length];
+    engineRef.current?.setSpeed(next);
+    setSnapshot((prev) => ({ ...prev, speed: next }));
+  }, [snapshot.speed]);
+
+  const handleToggleLabels = useCallback(() => {
+    const next = !snapshot.showLabels;
+    engineRef.current?.setShowLabels(next);
+    setSnapshot((prev) => ({ ...prev, showLabels: next }));
+  }, [snapshot.showLabels]);
+
+  // Continuous Zoom Slider (horizontal RTL on mobile, vertical bottom-to-top on desktop)
+  const applyZoomFromPointer = useCallback(
+    (clientX: number, clientY: number) => {
+      const track = sliderTrackRef.current;
+      if (!track) return;
+      const rect = track.getBoundingClientRect();
+      const vertical = rect.height > rect.width;
+      const ratio = vertical
+        ? clamp((rect.bottom - clientY) / Math.max(rect.height, 1), 0, 1)
+        : clamp((rect.right - clientX) / Math.max(rect.width, 1), 0, 1);
+      const nextZoom = Math.round(ratio * 1000) / 10;
+      dismissHint();
+      setSnapshot((prev) => ({ ...prev, zoomLevel: nextZoom }));
+      engineRef.current?.setZoomLevel(nextZoom);
+    },
+    [dismissHint]
+  );
+
+  const handleSliderPointerDown = useCallback(
+    (e: ReactPointerEvent<HTMLDivElement>) => {
+      e.preventDefault();
+      e.currentTarget.setPointerCapture(e.pointerId);
+      isDraggingSliderRef.current = true;
+      applyZoomFromPointer(e.clientX, e.clientY);
+    },
+    [applyZoomFromPointer]
+  );
+
+  const handleSliderPointerMove = useCallback(
+    (e: ReactPointerEvent<HTMLDivElement>) => {
+      if (!isDraggingSliderRef.current) return;
+      applyZoomFromPointer(e.clientX, e.clientY);
+    },
+    [applyZoomFromPointer]
+  );
+
+  const handleSliderPointerEnd = useCallback(() => {
+    isDraggingSliderRef.current = false;
+  }, []);
+
+  const handleSliderKeyDown = useCallback(
+    (e: ReactKeyboardEvent<HTMLDivElement>) => {
+      let delta = 0;
+      if (e.key === 'ArrowUp' || e.key === 'ArrowLeft') delta = 2;
+      else if (e.key === 'ArrowDown' || e.key === 'ArrowRight') delta = -2;
+      else if (e.key === 'Home') delta = -100;
+      else if (e.key === 'End') delta = 100;
+      else return;
+      e.preventDefault();
+      dismissHint();
+      const nextZoom = clamp(snapshot.zoomLevel + delta, 0, 100);
+      setSnapshot((prev) => ({ ...prev, zoomLevel: nextZoom }));
+      engineRef.current?.setZoomLevel(nextZoom);
+    },
+    [dismissHint, snapshot.zoomLevel]
+  );
+
+  // Filter all 64 catalog objects for the destination drawer
+  const filteredObjects = useMemo(() => {
+    const q = searchQuery.trim().toLowerCase();
+    return ALL_OBJECTS.filter((obj) => {
+      if (drawerFilter === 'saved' && !bookmarkedIds.has(obj.id)) return false;
+      if (drawerFilter !== 'all' && drawerFilter !== 'saved' && obj.category !== drawerFilter) {
+        return false;
+      }
+      if (!q) return true;
+      return (
+        obj.name.toLowerCase().includes(q) ||
+        obj.englishName.toLowerCase().includes(q) ||
+        obj.subtype.toLowerCase().includes(q) ||
+        obj.shortDesc.toLowerCase().includes(q) ||
+        (obj.catalogId ? obj.catalogId.toLowerCase().includes(q) : false) ||
+        obj.discovery.by.toLowerCase().includes(q)
+      );
+    });
+  }, [drawerFilter, searchQuery, bookmarkedIds]);
+
+  const activeObject = useMemo(
+    () => (snapshot.activeObjectId ? OBJECTS_BY_ID.get(snapshot.activeObjectId) ?? null : null),
+    [snapshot.activeObjectId]
+  );
+
+  // Travel sequence for Prev / Next buttons on the floating object info card
+  const travelList = useMemo(() => {
+    if (activeObject && filteredObjects.some((o) => o.id === activeObject.id)) {
+      return filteredObjects;
+    }
+    return ALL_OBJECTS;
+  }, [activeObject, filteredObjects]);
+
+  const activeTravelIndex = activeObject
+    ? travelList.findIndex((o) => o.id === activeObject.id)
+    : -1;
+
+  const handleHop = useCallback(
+    (step: -1 | 1) => {
+      if (travelList.length === 0) return;
+      const baseIdx = activeTravelIndex >= 0 ? activeTravelIndex : 0;
+      const nextIdx = (baseIdx + step + travelList.length) % travelList.length;
+      flyToObject(travelList[nextIdx].id, { closeDrawer: false, preserveExpanded: true });
+    },
+    [activeTravelIndex, flyToObject, travelList]
+  );
+
+  const activeTierMeta =
+    SCALE_TIERS.find((t) => t.id === snapshot.activeTier) ?? SCALE_TIERS[0];
+
+  const showStatusObject = Boolean(
+    activeObject && activeObject.name.trim() !== activeTierMeta.name.trim()
+  );
+
+  const statusDistance = activeObject
+    ? activeObject.distance.lightYears <= 0
+      ? snapshot.distanceLabel === activeTierMeta.name
+        ? activeObject.distance.label
+        : snapshot.distanceLabel
+      : activeObject.distance.label
+    : snapshot.distanceLabel;
+
+  const desktopOrderedTiers = useMemo(
+    () => [...SCALE_TIERS].sort((a, b) => a.id - b.id),
+    []
+  );
+  const [isDesktop, setIsDesktop] = useState<boolean>(() => isDesktopViewport());
+  useEffect(() => {
+    const onResize = () => setIsDesktop(isDesktopViewport());
+    window.addEventListener('resize', onResize);
+    return () => window.removeEventListener('resize', onResize);
+  }, []);
+
+  const displayedTierOrder = isDesktop ? [...desktopOrderedTiers].reverse() : desktopOrderedTiers;
+  const zoomPct = clamp(snapshot.zoomLevel, 0, 100);
+  const showInfoCard = Boolean(
+    activeObject &&
+      dismissedObjectId !== activeObject.id &&
+      !uiHidden &&
+      !contextError &&
+      !(drawerOpen && !isDesktop)
+  );
+
+  return (
+    <div className="uv-root" role="region" aria-label="کاوشگر سه‌بعدی کیهان">
+      {/* Three.js WebGL canvas host */}
+      <div
+        ref={hostRef}
+        className="uv-canvas-host"
+        onPointerDown={dismissHint}
+        onWheel={dismissHint}
+        onTouchStart={dismissHint}
+      />
+
+      {/* Projected clickable 3D object labels */}
+      {!uiHidden && !contextError && snapshot.showLabels && (
+        <div className="uv-labels-layer" aria-hidden={false}>
+          {labels.map((lbl) => {
+            if (lbl.opacity <= 0.04) return null;
+            return (
+              <button
+                key={lbl.id}
+                type="button"
+                className={`uv-label-pill ${lbl.isActive ? 'is-active' : ''} ${
+                  lbl.isHovered ? 'is-hovered' : ''
+                }`}
+                style={{
+                  transform: `translate3d(${lbl.x}px, ${lbl.y}px, 0) translate(-50%, -135%)`,
+                  opacity: lbl.opacity,
+                }}
+                onClick={(e) => {
+                  e.stopPropagation();
+                  flyToObject(lbl.id);
+                }}
+              >
+                <span
+                  className="uv-label-dot"
+                  style={{ backgroundColor: lbl.color, color: lbl.color }}
+                />
+                <span>{lbl.name}</span>
+              </button>
+            );
+          })}
+        </div>
+      )}
+
+      {/* Restore button when HUD is hidden */}
+      {uiHidden && !contextError && (
+        <button
+          type="button"
+          className="uv-restore-ui-btn uv-glass"
+          onClick={() => setUiHidden(false)}
+          aria-label="نمایش کنترل‌ها"
+        >
+          <Eye size={15} />
+          <span>نمایش کنترل‌ها</span>
+        </button>
+      )}
+
+      {/* Floating minimal top bar */}
+      {!uiHidden && (
+        <header className="uv-topbar">
+          <div className="uv-topbar-row">
+            <button
+              type="button"
+              className="uv-back-btn uv-glass"
+              onClick={onBack}
+              aria-label="بازگشت به کیهان‌نامه"
+            >
+              <ArrowRight size={15} />
+              <span className="uv-back-text-full">بازگشت به کیهان‌نامه</span>
+              <span className="uv-back-text-short">بازگشت</span>
+            </button>
+
+            {/* Compact mobile controls sit inline with Back button */}
+            {!isDesktop && (
+              <div className="uv-topbar-actions uv-glass" role="toolbar" aria-label="ابزارهای کاوشگر">
+                <button
+                  type="button"
+                  className="uv-icon-btn is-blue"
+                  onClick={handleResetToEarth}
+                  title="بازگشت به زمین"
+                  aria-label="بازگشت به زمین"
+                >
+                  <Globe size={15} />
+                </button>
+                <button
+                  type="button"
+                  className={`uv-icon-btn ${drawerOpen ? 'active' : ''}`}
+                  onClick={() => setDrawerOpen((o) => !o)}
+                  title="لیست مقاصد سفر"
+                  aria-label="لیست مقاصد سفر"
+                >
+                  <Compass size={15} />
+                  <span className="uv-count-chip">{toFa(ALL_OBJECTS.length)}</span>
+                </button>
+                <button
+                  type="button"
+                  className={`uv-icon-btn ${snapshot.isPaused ? 'active' : ''}`}
+                  onClick={handleTogglePause}
+                  title={snapshot.isPaused ? 'ادامه حرکت' : 'توقف حرکت'}
+                  aria-label={snapshot.isPaused ? 'ادامه حرکت' : 'توقف حرکت'}
+                >
+                  {snapshot.isPaused ? <Play size={14} /> : <Pause size={14} />}
+                </button>
+                <button
+                  type="button"
+                  className="uv-icon-btn"
+                  onClick={handleCycleSpeed}
+                  title="تغییر سرعت شبیه‌سازی"
+                  aria-label={`سرعت شبیه‌سازی ${formatSpeedFa(snapshot.speed)}`}
+                >
+                  <span className="uv-speed-text">{formatSpeedFa(snapshot.speed)}</span>
+                </button>
+                <button
+                  type="button"
+                  className={`uv-icon-btn ${snapshot.showLabels ? 'active' : ''}`}
+                  onClick={handleToggleLabels}
+                  title="نمایش یا پنهان‌کردن برچسب‌ها"
+                  aria-label="برچسب‌ها"
+                >
+                  <Tag size={14} />
+                </button>
+                <button
+                  type="button"
+                  className="uv-icon-btn"
+                  onClick={() => {
+                    setDrawerOpen(false);
+                    setUiHidden(true);
+                  }}
+                  title="مخفی‌کردن کنترل‌ها"
+                  aria-label="مخفی‌کردن کنترل‌ها"
+                >
+                  <EyeOff size={14} />
+                </button>
+              </div>
+            )}
+
+            {/* Desktop Tier & Distance badge right beside Back */}
+            {isDesktop && (
+              <div className="uv-tier-badge uv-glass" aria-live="polite">
+                <span className="uv-tier-dot" aria-hidden="true" />
+                <span className="uv-tier-name">{activeTierMeta.name}</span>
+                {showStatusObject && activeObject && (
+                  <>
+                    <span className="uv-tier-sep">•</span>
+                    <span className="uv-tier-obj">{activeObject.name}</span>
+                  </>
+                )}
+                <span className="uv-tier-sep">•</span>
+                <span className="uv-tier-dist">{statusDistance}</span>
+              </div>
+            )}
+          </div>
+
+          {/* Mobile compact Tier & Distance chip on second line */}
+          {!isDesktop && (
+            <div className="uv-tier-badge uv-glass" aria-live="polite">
+              <span className="uv-tier-dot" aria-hidden="true" />
+              <span className="uv-tier-name">{activeTierMeta.name}</span>
+              {showStatusObject && activeObject && (
+                <>
+                  <span className="uv-tier-sep">•</span>
+                  <span className="uv-tier-obj">{activeObject.name}</span>
+                </>
+              )}
+              <span className="uv-tier-sep">•</span>
+              <span className="uv-tier-dist">{statusDistance}</span>
+            </div>
+          )}
+
+          {/* Desktop compact action cluster on left (end in RTL) */}
+          {isDesktop && (
+            <div className="uv-topbar-actions uv-glass" role="toolbar" aria-label="ابزارهای کاوشگر">
+              <button
+                type="button"
+                className="uv-icon-btn is-blue"
+                onClick={handleResetToEarth}
+                title="بازگشت به زمین"
+                aria-label="بازگشت به زمین"
+              >
+                <Globe size={15} />
+                <span className="uv-btn-label-desk">زمین</span>
+              </button>
+              <button
+                type="button"
+                className={`uv-icon-btn ${drawerOpen ? 'active' : ''}`}
+                onClick={() => setDrawerOpen((o) => !o)}
+                title="لیست مقاصد سفر"
+                aria-label="لیست مقاصد سفر"
+              >
+                <Compass size={15} />
+                <span className="uv-btn-label-desk">مقاصد سفر</span>
+                <span className="uv-count-chip">{toFa(ALL_OBJECTS.length)}</span>
+              </button>
+              <button
+                type="button"
+                className={`uv-icon-btn ${snapshot.isPaused ? 'active' : ''}`}
+                onClick={handleTogglePause}
+                title={snapshot.isPaused ? 'ادامه حرکت' : 'توقف حرکت'}
+                aria-label={snapshot.isPaused ? 'ادامه حرکت' : 'توقف حرکت'}
+              >
+                {snapshot.isPaused ? <Play size={15} /> : <Pause size={15} />}
+              </button>
+              <button
+                type="button"
+                className="uv-icon-btn"
+                onClick={handleCycleSpeed}
+                title="تغییر سرعت شبیه‌سازی"
+                aria-label={`سرعت شبیه‌سازی ${formatSpeedFa(snapshot.speed)}`}
+              >
+                <Gauge size={14} />
+                <span className="uv-speed-text">{formatSpeedFa(snapshot.speed)}</span>
+              </button>
+              <button
+                type="button"
+                className={`uv-icon-btn ${snapshot.showLabels ? 'active' : ''}`}
+                onClick={handleToggleLabels}
+                title="نمایش یا پنهان‌کردن برچسب‌ها"
+                aria-label="برچسب‌ها"
+              >
+                <Tag size={14} />
+                <span className="uv-btn-label-desk">برچسب‌ها</span>
+              </button>
+              <button
+                type="button"
+                className="uv-icon-btn"
+                onClick={() => {
+                  setDrawerOpen(false);
+                  setUiHidden(true);
+                }}
+                title="مخفی‌کردن کنترل‌ها"
+                aria-label="مخفی‌کردن کنترل‌ها"
+              >
+                <EyeOff size={15} />
+              </button>
+            </div>
+          )}
+        </header>
+      )}
+
+      {/* Subtle first-load gesture hint */}
+      {!uiHidden && !contextError && (
+        <div
+          className={`uv-hint ${showInfoCard ? 'with-card' : ''} ${
+            !hintVisible || drawerOpen ? 'is-hidden' : ''
+          }`}
+          role="status"
+        >
+          بکشید تا بچرخد • نیشگون بگیرید یا اسکرول کنید تا از زمین تا کیهان دور شوید • روی هر جرم بزنید
+        </div>
+      )}
+
+      {/* Floating Scale-Zoom Dock (Vertical rail on desktop left, horizontal bar at mobile bottom) */}
+      {!uiHidden && !contextError && (
+        <nav className="uv-scale-dock uv-glass" aria-label="کنترل مقیاس و زوم پیوسته">
+          <div className="uv-scale-pills">
+            {displayedTierOrder.map((tier) => (
+              <button
+                key={tier.id}
+                type="button"
+                className={`uv-scale-pill ${snapshot.activeTier === tier.id ? 'active' : ''}`}
+                onClick={() => handleGoToTier(tier.id)}
+                title={tier.subtitle}
+              >
+                {tier.id === 1 ? (
+                  <>
+                    <span className="uv-pill-full">{TIER_SHORT_LABELS[tier.id]}</span>
+                    <span className="uv-pill-short">منظومه</span>
+                  </>
+                ) : (
+                  TIER_SHORT_LABELS[tier.id]
+                )}
+              </button>
+            ))}
+          </div>
+
+          <div className="uv-zoom-row">
+            <span className="uv-zoom-caption">{toFa(Math.round(zoomPct))}٪</span>
+            <div
+              ref={sliderTrackRef}
+              className="uv-zoom-track"
+              role="slider"
+              tabIndex={0}
+              aria-label="اسلایدر زوم پیوسته از زمین تا کیهان دور"
+              aria-valuemin={0}
+              aria-valuemax={100}
+              aria-valuenow={Math.round(zoomPct)}
+              aria-valuetext={`${activeTierMeta.name} — ${toFa(Math.round(zoomPct))} درصد`}
+              onPointerDown={handleSliderPointerDown}
+              onPointerMove={handleSliderPointerMove}
+              onPointerUp={handleSliderPointerEnd}
+              onPointerCancel={handleSliderPointerEnd}
+              onKeyDown={handleSliderKeyDown}
+            >
+              <div className="uv-zoom-rail">
+                <div
+                  className="uv-zoom-fill"
+                  style={isDesktop ? { height: `${zoomPct}%` } : { width: `${zoomPct}%` }}
+                />
+                {TIER_TICK_STOPS.map((stop) => (
+                  <span
+                    key={stop}
+                    className={`uv-zoom-tick ${zoomPct >= stop ? 'passed' : ''}`}
+                    style={isDesktop ? { bottom: `${stop}%` } : { right: `${stop}%` }}
+                  />
+                ))}
+                <span
+                  className="uv-zoom-thumb"
+                  style={isDesktop ? { bottom: `${zoomPct}%` } : { right: `${zoomPct}%` }}
+                />
+              </div>
+            </div>
+          </div>
+        </nav>
+      )}
+
+      {/* Synced Floating Object Info Card (bottom-right desktop, compact collapsible bar mobile) */}
+      {showInfoCard && activeObject && (
+        <aside
+          className={`uv-info-card uv-glass ${cardExpanded ? 'is-expanded' : 'is-collapsed'}`}
+          aria-label={`اطلاعات ${activeObject.name}`}
+        >
+          <div
+            className="uv-info-compact-bar"
+            onClick={() => setCardExpanded((prev) => !prev)}
+            role="button"
+            tabIndex={0}
+            aria-expanded={cardExpanded}
+            onKeyDown={(e) => {
+              if (e.key === 'Enter' || e.key === ' ') {
+                e.preventDefault();
+                setCardExpanded((prev) => !prev);
+              }
+            }}
+          >
+            <img
+              className="uv-info-thumb"
+              src={activeObject.image}
+              alt={activeObject.name}
+            />
+            <div className="uv-info-head-text">
+              <div className="uv-info-title-line">
+                <span className="uv-info-name">{activeObject.name}</span>
+                <span className="uv-info-en ltr">{activeObject.englishName}</span>
+              </div>
+              <div className="uv-info-sub">{activeObject.subtype}</div>
+            </div>
+            <div className="uv-info-head-btns" onClick={(e) => e.stopPropagation()}>
+              {!cardExpanded && (
+                <button
+                  type="button"
+                  className="uv-card-icon-btn is-gold"
+                  onClick={() => onOpenObjectDetail(activeObject.id)}
+                  title="ورود به مقاله کامل"
+                  aria-label="ورود به مقاله کامل"
+                >
+                  <BookOpen size={13} />
+                </button>
+              )}
+              <button
+                type="button"
+                className="uv-card-icon-btn"
+                onClick={() => setCardExpanded((prev) => !prev)}
+                title={cardExpanded ? 'جمع‌کردن کارت' : 'گسترش کارت'}
+                aria-label={cardExpanded ? 'جمع‌کردن کارت' : 'گسترش کارت'}
+              >
+                {cardExpanded ? <ChevronDown size={15} /> : <ChevronUp size={15} />}
+              </button>
+              <button
+                type="button"
+                className="uv-card-icon-btn"
+                onClick={() => setDismissedObjectId(activeObject.id)}
+                title="بستن کارت"
+                aria-label="بستن کارت"
+              >
+                <X size={14} />
+              </button>
+            </div>
+          </div>
+
+          {cardExpanded && (
+            <div className="uv-info-body">
+              <div className="uv-info-meta-grid">
+                <div className="uv-info-meta-cell">
+                  <span className="uv-info-meta-label">کشف / مأموریت</span>
+                  <span className="uv-info-meta-val" title={`${activeObject.discovery.year} • ${activeObject.discovery.by}`}>
+                    {activeObject.discovery.year} • {activeObject.discovery.by}
+                  </span>
+                </div>
+                <div className="uv-info-meta-cell">
+                  <span className="uv-info-meta-label">فاصله / سفر نور</span>
+                  <span className="uv-info-meta-val" title={`${activeObject.distance.label} (${formatLightTravel(activeObject.distance.lightYears)})`}>
+                    {activeObject.distance.lightYears <= 0
+                      ? activeObject.distance.label
+                      : `${activeObject.distance.label} • ${formatLightTravel(activeObject.distance.lightYears)}`}
+                  </span>
+                </div>
+              </div>
+
+              <p className="uv-info-desc">{activeObject.shortDesc}</p>
+
+              <div className="uv-info-actions">
+                <button
+                  type="button"
+                  className="uv-info-cta"
+                  onClick={() => onOpenObjectDetail(activeObject.id)}
+                >
+                  <BookOpen size={14} />
+                  ورود به مقاله کامل
+                </button>
+                <button
+                  type="button"
+                  className={`uv-bookmark-btn ${bookmarkedIds.has(activeObject.id) ? 'active' : ''}`}
+                  onClick={() => onToggleBookmark(activeObject.id)}
+                  title={bookmarkedIds.has(activeObject.id) ? 'حذف از نشان‌شده‌ها' : 'افزودن به نشان‌شده‌ها'}
+                  aria-label="نشان‌کردن جرم"
+                >
+                  <Bookmark
+                    size={16}
+                    fill={bookmarkedIds.has(activeObject.id) ? 'currentColor' : 'none'}
+                  />
+                </button>
+              </div>
+
+              <div className="uv-info-nav-row">
+                <button type="button" className="uv-hop-btn" onClick={() => handleHop(-1)}>
+                  <ChevronRight size={14} />
+                  قبلی
+                </button>
+                <span className="uv-hop-index">
+                  {activeTravelIndex >= 0 ? toFa(activeTravelIndex + 1) : '۱'} /{' '}
+                  {toFa(travelList.length)}
+                </span>
+                <button type="button" className="uv-hop-btn" onClick={() => handleHop(1)}>
+                  بعدی
+                  <ChevronLeft size={14} />
+                </button>
+              </div>
+            </div>
+          )}
+        </aside>
+      )}
+
+      {/* Searchable 64-Object Destination Drawer */}
+      {!uiHidden && drawerOpen && !contextError && (
+        <>
+          <div
+            className="uv-drawer-scrim"
+            onClick={() => setDrawerOpen(false)}
+            aria-hidden="true"
+          />
+          <aside className="uv-drawer uv-glass" aria-label="لیست مقاصد سفر کیهانی">
+            <div className="uv-sheet-handle" aria-hidden="true" />
+            <div className="uv-drawer-head">
+              <div className="uv-drawer-title">
+                <Compass size={16} style={{ color: 'var(--gold)' }} />
+                <span>مقاصد سفر کیهانی</span>
+                <span className="uv-count-chip">{toFa(filteredObjects.length)}</span>
+              </div>
+              <button
+                type="button"
+                className="uv-card-icon-btn"
+                onClick={() => setDrawerOpen(false)}
+                aria-label="بستن لیست مقاصد"
+              >
+                <X size={15} />
+              </button>
+            </div>
+
+            <div className="uv-drawer-search">
+              <Search size={15} className="uv-search-icon" />
+              <input
+                type="search"
+                className="uv-drawer-input"
+                placeholder="جستجوی نام فارسی، انگلیسی یا کاتالوگ..."
+                value={searchQuery}
+                onChange={(e) => setSearchQuery(e.target.value)}
+                aria-label="جستجو در مقاصد سفر"
+              />
+              {searchQuery && (
+                <button
+                  type="button"
+                  className="uv-drawer-clear"
+                  onClick={() => setSearchQuery('')}
+                  aria-label="پاک‌کردن جستجو"
+                >
+                  <X size={14} />
+                </button>
+              )}
+            </div>
+
+            <div className="uv-drawer-filters" role="tablist" aria-label="فیلتر دسته‌ها">
+              <button
+                type="button"
+                className={`uv-cat-pill ${drawerFilter === 'all' ? 'active' : ''}`}
+                onClick={() => setDrawerFilter('all')}
+              >
+                همه
+              </button>
+              {CATEGORIES.map((cat) => (
+                <button
+                  key={cat.id}
+                  type="button"
+                  className={`uv-cat-pill ${drawerFilter === cat.id ? 'active' : ''}`}
+                  onClick={() => setDrawerFilter(cat.id)}
+                >
+                  {cat.shortName}
+                </button>
+              ))}
+              <button
+                type="button"
+                className={`uv-cat-pill ${drawerFilter === 'saved' ? 'active' : ''}`}
+                onClick={() => setDrawerFilter('saved')}
+              >
+                <Bookmark size={11} fill={drawerFilter === 'saved' ? 'currentColor' : 'none'} />
+                نشان‌شده‌ها
+              </button>
+            </div>
+
+            <div className="uv-drawer-list">
+              {filteredObjects.length === 0 ? (
+                <div className="uv-drawer-empty">
+                  {drawerFilter === 'saved' && bookmarkedIds.size === 0
+                    ? 'هنوز هیچ جرمی را نشان نکرده‌اید.'
+                    : 'جرمی با این فیلتر یا جستجو پیدا نشد.'}
+                </div>
+              ) : (
+                filteredObjects.map((obj) => {
+                  const node = UNIVERSE_NODE_MAP.get(obj.id);
+                  const isActive = snapshot.activeObjectId === obj.id;
+                  const isSaved = bookmarkedIds.has(obj.id);
+                  return (
+                    <button
+                      key={obj.id}
+                      type="button"
+                      className={`uv-dest-item ${isActive ? 'active' : ''}`}
+                      onClick={() => flyToObject(obj.id, { closeDrawer: true })}
+                    >
+                      <img
+                        className="uv-dest-thumb"
+                        src={obj.image}
+                        alt=""
+                        loading="lazy"
+                        style={node ? { borderColor: node.color } : undefined}
+                      />
+                      <div className="uv-dest-main">
+                        <div className="uv-dest-name-row">
+                          <span className="uv-dest-name">{obj.name}</span>
+                          {isSaved && (
+                            <Bookmark
+                              size={11}
+                              style={{ color: 'var(--gold)', flexShrink: 0 }}
+                              fill="currentColor"
+                            />
+                          )}
+                        </div>
+                        <div className="uv-dest-sub">
+                          <span className="ltr">{obj.englishName}</span>
+                          <span> • {obj.distance.label}</span>
+                        </div>
+                      </div>
+                      {node && (
+                        <span className="uv-dest-tier">{TIER_SHORT_LABELS[node.tier]}</span>
+                      )}
+                    </button>
+                  );
+                })
+              )}
+            </div>
+          </aside>
+        </>
+      )}
+
+      {/* WebGL fallback error banner */}
+      {contextError && (
+        <div className="uv-error-wrap" role="alert">
+          <div className="uv-error-card uv-glass">
+            <div className="uv-error-icon">
+              <AlertTriangle size={22} />
+            </div>
+            <h2 className="uv-error-title">خطا در نمایش گرافیک سه‌بعدی (WebGL)</h2>
+            <p className="uv-error-msg">
+              مرورگر یا دستگاه فعلی نتوانست زمینه گرافیکی WebGL را فعال یا حفظ کند. می‌توانید به نسخه دایره‌المعارف یا کاوشگر متنی برگردید.
+            </p>
+            <div className="uv-error-tech ltr">{contextError}</div>
+            <div className="uv-error-actions">
+              <button type="button" className="btn-primary" onClick={onBack}>
+                بازگشت به کیهان‌نامه
+              </button>
+              <button type="button" className="btn-secondary" onClick={onOpenExplore}>
+                مرور فهرست {toFa(ALL_OBJECTS.length)} جرم
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+    </div>
+  );
+}

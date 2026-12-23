@@ -1,10 +1,10 @@
-import { Play, Ruler, Sparkles } from 'lucide-react';
+import { Globe, Orbit, Ruler, Sparkles } from 'lucide-react';
 import { useMemo, useState } from 'react';
 import { SCALE_OBJECTS } from '../data/catalog';
 import { formatFaNumber, formatRadiusKm, formatRatio, toFa } from '../utils/format';
 
 interface LabViewProps {
-  onLaunch3D: () => void;
+  onOpenUniverse: (objectId?: string) => void;
 }
 
 interface EvolutionOutcome {
@@ -72,7 +72,7 @@ function getEvolution(mass: number): EvolutionOutcome {
   };
 }
 
-export function LabView({ onLaunch3D }: LabViewProps) {
+export function LabView({ onOpenUniverse }: LabViewProps) {
   const [mass, setMass] = useState(1);
   const [objAId, setObjAId] = useState('earth');
   const [objBId, setObjBId] = useState('ton-618');
@@ -103,7 +103,7 @@ export function LabView({ onLaunch3D }: LabViewProps) {
       <div className="page-head">
         <h1 className="page-title">آزمایشگاه تعاملی کیهان</h1>
         <p className="page-lead">
-          سرنوشت ستاره‌ها را با تغییر جرم آزمایش کن، اندازه اجرام کیهانی را مقایسه کن و سیاهچاله سه‌بعدی را زنده بچرخان.
+          سرنوشت ستاره‌ها را با تغییر جرم آزمایش کن، اندازه اجرام کیهانی را مقایسه کن و در جهان سه‌بعدی از زمین تا TON 618 پرواز کن.
         </p>
       </div>
 
@@ -320,23 +320,27 @@ export function LabView({ onLaunch3D }: LabViewProps) {
           </p>
         </section>
 
-        {/* 3. Live 3D Black Hole Simulator Integration */}
+        {/* 3. Live 3D Universe Explorer Integration */}
         <section className="editorial-banner">
           <div className="editorial-text">
-            <p className="hero-kicker">شبیه‌سازی بلادرنگ سه‌بعدی</p>
-            <h2 className="section-title">کاوشگر سه‌بعدی منظومه گارگانتوآ</h2>
+            <p className="hero-kicker">کاوشگر بلادرنگ سه‌بعدی</p>
+            <h2 className="section-title">کاوشگر سه‌بعدی کل کیهان (از زمین تا TON 618)</h2>
             <p className="section-sub" style={{ marginTop: 8, fontSize: 14 }}>
-              سیاهچاله مرکزی با خمیدگی واقعی نور (Raymarching RK2) و ۵ سیاره اطراف را با انگشت بچرخان، زوم کن و به کنار هر سیاره پرواز کن.
+              از سیاره زمین و ماه تا منظومه شمسی، همسایگی ستاره‌ای، کهکشان راه شیری و ابرسیاهچاله TON 618 در ۵ مقیاس پیوسته پرواز کن، هر ۶۴ جرم کاتالوگ را با فاصله واقعی و شناسنامه زنده ببین و بدون وقفه زوم کن.
             </p>
             <div className="hero-actions" style={{ marginTop: 20 }}>
-              <button className="btn-primary" onClick={onLaunch3D}>
-                <Play size={15} fill="currentColor" />
-                اجرای تمام‌صفحه شبیه‌ساز سه‌بعدی
+              <button className="btn-primary" onClick={() => onOpenUniverse('ton-618')}>
+                <Orbit size={16} />
+                اجرای کاوشگر سه‌بعدی کل کیهان (از زمین تا TON 618)
+              </button>
+              <button className="btn-secondary" onClick={() => onOpenUniverse('earth')}>
+                <Globe size={15} />
+                شروع از زمین
               </button>
             </div>
           </div>
           <div className="editorial-img">
-            <img src="/images/cat_blackhole.jpg" alt="شبیه‌ساز سیاهچاله" loading="lazy" />
+            <img src="/images/cat_blackhole.jpg" alt="کاوشگر سه‌بعدی کل کیهان" loading="lazy" />
           </div>
         </section>
       </div>

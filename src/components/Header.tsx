@@ -1,6 +1,7 @@
-import { Bookmark, Search } from 'lucide-react';
+import { Bookmark, Orbit, Search } from 'lucide-react';
+import { toFa } from '../utils/format';
 
-export type RouteTab = 'home' | 'explore' | 'nasa' | 'lab' | 'timeline';
+export type RouteTab = 'home' | 'universe' | 'explore' | 'nasa' | 'lab' | 'timeline';
 
 interface HeaderProps {
   activeTab: RouteTab;
@@ -11,8 +12,9 @@ interface HeaderProps {
 
 const NAV_ITEMS: { id: RouteTab; label: string }[] = [
   { id: 'home', label: 'خانه' },
-  { id: 'explore', label: 'کاوشگر اجرام' },
-  { id: 'nasa', label: 'آرشیو زنده ناسا' },
+  { id: 'universe', label: 'جهان سه‌بعدی' },
+  { id: 'explore', label: 'کاوشگر' },
+  { id: 'nasa', label: 'آرشیو ناسا' },
   { id: 'lab', label: 'آزمایشگاه' },
   { id: 'timeline', label: 'خط زمانی' },
 ];
@@ -35,15 +37,36 @@ export function Header({
         </button>
 
         <nav className="desktop-nav" aria-label="ناوبری اصلی">
-          {NAV_ITEMS.map((item) => (
-            <button
-              key={item.id}
-              className={`nav-link ${activeTab === item.id ? 'active' : ''}`}
-              onClick={() => onNavigate(item.id)}
-            >
-              {item.label}
-            </button>
-          ))}
+          {NAV_ITEMS.map((item) => {
+            const isUniverse = item.id === 'universe';
+            const isActive = activeTab === item.id;
+            return (
+              <button
+                key={item.id}
+                className={`nav-link ${isActive ? 'active' : ''}`}
+                onClick={() => onNavigate(item.id)}
+                style={
+                  isUniverse
+                    ? {
+                        display: 'inline-flex',
+                        alignItems: 'center',
+                        gap: 6,
+                        color: 'var(--gold)',
+                        borderColor: isActive
+                          ? 'rgba(229, 181, 103, 0.58)'
+                          : 'rgba(229, 181, 103, 0.28)',
+                        background: isActive
+                          ? 'rgba(229, 181, 103, 0.16)'
+                          : 'rgba(229, 181, 103, 0.08)',
+                      }
+                    : undefined
+                }
+              >
+                {isUniverse && <Orbit size={15} />}
+                {item.label}
+              </button>
+            );
+          })}
         </nav>
 
         <div className="header-actions">
@@ -62,7 +85,7 @@ export function Header({
           >
             <Bookmark size={15} fill={bookmarkCount > 0 ? 'currentColor' : 'none'} />
             <span className="ghost-btn-label">
-              نشان‌شده{bookmarkCount > 0 ? ` (${bookmarkCount})` : ''}
+              نشان‌شده{bookmarkCount > 0 ? ` (${toFa(bookmarkCount)})` : ''}
             </span>
           </button>
         </div>

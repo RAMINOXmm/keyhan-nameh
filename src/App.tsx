@@ -1,6 +1,5 @@
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import './App.css';
-import { BlackHoleModal } from './components/BlackHoleModal';
 import { ExploreView } from './components/ExploreView';
 import { Header, type RouteTab } from './components/Header';
 import { HomeView } from './components/HomeView';
@@ -9,11 +8,14 @@ import { MobileNav } from './components/MobileNav';
 import { NasaLiveView } from './components/NasaLiveView';
 import { ObjectDetail } from './components/ObjectDetail';
 import { TimelineView } from './components/TimelineView';
+import { UniverseView } from './components/UniverseView';
 import { ALL_OBJECTS, OBJECTS_BY_ID } from './data/catalog';
 import type { CategoryId } from './types/cosmos';
 import { toFa } from './utils/format';
 
 const STORAGE_KEY = 'keyhan-nameh-bookmarks-v1';
+
+type NonUniverseTab = Exclude<RouteTab, 'universe'>;
 
 function loadBookmarks(): Set<string> {
   try {
@@ -30,11 +32,18 @@ function loadBookmarks(): Set<string> {
 export default function App() {
   const [activeTab, setActiveTab] = useState<RouteTab>('home');
   const [selectedObjectId, setSelectedObjectId] = useState<string | null>(null);
+  const [universeTargetId, setUniverseTargetId] = useState<string | null>(null);
   const [exploreCategory, setExploreCategory] = useState<CategoryId | 'all' | 'saved'>('all');
   const [bookmarkedIds, setBookmarkedIds] = useState<Set<string>>(loadBookmarks);
-  const [simModalTitle, setSimModalTitle] = useState<string | null | undefined>(undefined);
 
-  // Sync with browser hash for back/forward navigation
+  // Remembers where to return when closing the full-screen 3D Universe Explorer
+  const returnTargetRef = useRef<{ tab: NonUniverseTab; objectId: string | null }>({
+    tab: 'home',
+    objectId: null,
+  });
+  const lastUniverseObjectRef = useRef<string | null>('earth');
+
+  // Sync with browser hash for bookmarkable routes & back/forward navigation
   useEffect(() => {
     const applyHash = () => {
       const h = window.location.hash.replace(/^#/, '');
@@ -46,9 +55,22 @@ export default function App() {
           return;
         }
       }
+      if (h === 'universe' || h.startsWith('universe/')) {
+        const rawId = h.startsWith('universe/') ? h.slice('universe/'.length) : '';
+        const validId = rawId && OBJECTS_BY_ID.has(rawId) ? rawId : null;
+        setSelectedObjectId(null);
+        setActiveTab('universe');
+        setUniverseTargetId(validId);
+        if (validId) {
+          lastUniverseObjectRef.current = validId;
+        }
+        window.scrollTo({ top: 0 });
+        return;
+      }
       setSelectedObjectId(null);
       if (h === 'explore' || h === 'nasa' || h === 'lab' || h === 'timeline' || h === 'home') {
         setActiveTab(h);
+        returnTargetRef.current = { tab: h, objectId: null };
       }
       window.scrollTo({ top: 0 });
     };
@@ -58,14 +80,71 @@ export default function App() {
   }, []);
 
   const navigate = useCallback((tab: RouteTab) => {
+    if (tab === 'universe') {
+      if (activeTab !== 'universe') {
+        returnTargetRef.current = {
+          tab: activeTab,
+          objectId: selectedObjectId,
+        };
+      }
+      setSelectedObjectId(null);
+      setActiveTab('universe');
+      setUniverseTargetId(null);
+      window.location.hash = 'universe';
+      window.scrollTo({ top: 0, behavior: 'instant' as ScrollBehavior });
+      return;
+    }
+    returnTargetRef.current = { tab, objectId: null };
     setSelectedObjectId(null);
     setActiveTab(tab);
     window.location.hash = tab;
     window.scrollTo({ top: 0, behavior: 'instant' as ScrollBehavior });
+  }, [activeTab, selectedObjectId]);
+
+  const openUniverse = useCallback((objectId?: string) => {
+    if (activeTab !== 'universe') {
+      returnTargetRef.current = {
+        tab: activeTab,
+        objectId: selectedObjectId,
+      };
+    }
+    const validId = objectId && OBJECTS_BY_ID.has(objectId) ? objectId : null;
+    if (validId) {
+      lastUniverseObjectRef.current = validId;
+    }
+    setSelectedObjectId(null);
+    setUniverseTargetId(validId);
+    setActiveTab('universe');
+    window.location.hash = validId ? `universe/${validId}` : 'universe';
+    window.scrollTo({ top: 0, behavior: 'instant' as ScrollBehavior });
+  }, [activeTab, selectedObjectId]);
+
+  const exitUniverse = useCallback(() => {
+    const prev = returnTargetRef.current;
+    if (prev.objectId && OBJECTS_BY_ID.has(prev.objectId)) {
+      setActiveTab(prev.tab);
+      setSelectedObjectId(prev.objectId);
+      window.location.hash = `object/${prev.objectId}`;
+      window.scrollTo({ top: 0 });
+      return;
+    }
+    setSelectedObjectId(null);
+    setActiveTab(prev.tab);
+    window.location.hash = prev.tab;
+    window.scrollTo({ top: 0 });
+  }, []);
+
+  const handleUniverseObjectChange = useCallback((id: string | null) => {
+    lastUniverseObjectRef.current = id;
+    const targetHash = id && OBJECTS_BY_ID.has(id) ? `#universe/${id}` : '#universe';
+    if (window.location.hash !== targetHash) {
+      window.history.replaceState(null, '', targetHash);
+    }
   }, []);
 
   const openCategory = useCallback((cat: CategoryId) => {
     setExploreCategory(cat);
+    returnTargetRef.current = { tab: 'explore', objectId: null };
     setSelectedObjectId(null);
     setActiveTab('explore');
     window.location.hash = 'explore';
@@ -74,6 +153,7 @@ export default function App() {
 
   const openBookmarks = useCallback(() => {
     setExploreCategory('saved');
+    returnTargetRef.current = { tab: 'explore', objectId: null };
     setSelectedObjectId(null);
     setActiveTab('explore');
     window.location.hash = 'explore';
@@ -89,7 +169,13 @@ export default function App() {
 
   const handleBackFromDetail = useCallback(() => {
     setSelectedObjectId(null);
-    window.location.hash = activeTab;
+    if (activeTab === 'universe') {
+      const targetId = lastUniverseObjectRef.current;
+      setUniverseTargetId(targetId && OBJECTS_BY_ID.has(targetId) ? targetId : null);
+      window.location.hash = targetId ? `universe/${targetId}` : 'universe';
+    } else {
+      window.location.hash = activeTab;
+    }
     window.scrollTo({ top: 0 });
   }, [activeTab]);
 
@@ -108,6 +194,21 @@ export default function App() {
   }, []);
 
   const selectedObject = selectedObjectId ? OBJECTS_BY_ID.get(selectedObjectId) ?? null : null;
+  const isUniverseFullscreen = activeTab === 'universe' && !selectedObject;
+
+  if (isUniverseFullscreen) {
+    return (
+      <UniverseView
+        initialObjectId={universeTargetId}
+        bookmarkedIds={bookmarkedIds}
+        onBack={exitUniverse}
+        onOpenObjectDetail={selectObject}
+        onOpenExplore={() => navigate('explore')}
+        onToggleBookmark={toggleBookmark}
+        onObjectChange={handleUniverseObjectChange}
+      />
+    );
+  }
 
   return (
     <div className="app-shell">
@@ -127,7 +228,7 @@ export default function App() {
             onBack={handleBackFromDetail}
             onToggleBookmark={toggleBookmark}
             onSelectObject={selectObject}
-            onLaunch3D={(title) => setSimModalTitle(title)}
+            onOpenUniverse={openUniverse}
           />
         ) : activeTab === 'home' ? (
           <HomeView
@@ -136,7 +237,7 @@ export default function App() {
             onSelectCategory={openCategory}
             onSelectObject={selectObject}
             onToggleBookmark={toggleBookmark}
-            onLaunch3D={() => setSimModalTitle(null)}
+            onOpenUniverse={openUniverse}
           />
         ) : activeTab === 'explore' ? (
           <ExploreView
@@ -149,7 +250,7 @@ export default function App() {
         ) : activeTab === 'nasa' ? (
           <NasaLiveView />
         ) : activeTab === 'lab' ? (
-          <LabView onLaunch3D={() => setSimModalTitle(null)} />
+          <LabView onOpenUniverse={openUniverse} />
         ) : (
           <TimelineView onSelectObject={selectObject} />
         )}
@@ -167,12 +268,6 @@ export default function App() {
       </footer>
 
       <MobileNav activeTab={activeTab} onNavigate={navigate} />
-
-      <BlackHoleModal
-        open={simModalTitle !== undefined}
-        title={simModalTitle ?? undefined}
-        onClose={() => setSimModalTitle(undefined)}
-      />
     </div>
   );
 }

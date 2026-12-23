@@ -4,7 +4,7 @@ import {
   Compass,
   ExternalLink,
   Info,
-  Play,
+  Orbit,
   Sparkles,
   Telescope,
 } from 'lucide-react';
@@ -21,7 +21,7 @@ interface ObjectDetailProps {
   onBack: () => void;
   onToggleBookmark: (id: string) => void;
   onSelectObject: (id: string) => void;
-  onLaunch3D: (title: string) => void;
+  onOpenUniverse: (objectId: string) => void;
 }
 
 export function ObjectDetail({
@@ -31,7 +31,7 @@ export function ObjectDetail({
   onBack,
   onToggleBookmark,
   onSelectObject,
-  onLaunch3D,
+  onOpenUniverse,
 }: ObjectDetailProps) {
   const catMeta = CATEGORIES.find((c) => c.id === object.category);
   const related = ALL_OBJECTS.filter(
@@ -63,21 +63,19 @@ export function ObjectDetail({
           <p className="detail-summary">{object.summary}</p>
           <div className="detail-actions">
             <button
+              className="btn-primary"
+              onClick={() => onOpenUniverse(object.id)}
+            >
+              <Orbit size={16} />
+              سفر سه‌بعدی به این جرم
+            </button>
+            <button
               className="btn-secondary"
               onClick={() => onToggleBookmark(object.id)}
             >
               <Bookmark size={16} fill={isBookmarked ? 'currentColor' : 'none'} />
               {isBookmarked ? 'نشان‌شده است' : 'افزودن به نشان‌شده‌ها'}
             </button>
-            {object.has3DSim && (
-              <button
-                className="btn-primary"
-                onClick={() => onLaunch3D(object.name)}
-              >
-                <Play size={15} fill="currentColor" />
-                مشاهده در شبیه‌ساز سه‌بعدی سیاهچاله
-              </button>
-            )}
           </div>
         </div>
       </section>

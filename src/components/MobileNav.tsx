@@ -1,4 +1,4 @@
-import { Clock, Compass, FlaskConical, Home, Radio } from 'lucide-react';
+import { Compass, FlaskConical, Home, Orbit, Radio } from 'lucide-react';
 import type { RouteTab } from './Header';
 
 interface MobileNavProps {
@@ -8,10 +8,10 @@ interface MobileNavProps {
 
 const TABS: { id: RouteTab; label: string; icon: typeof Home }[] = [
   { id: 'home', label: 'خانه', icon: Home },
+  { id: 'universe', label: 'جهان ۳D', icon: Orbit },
   { id: 'explore', label: 'کاوشگر', icon: Compass },
   { id: 'nasa', label: 'ناسا', icon: Radio },
   { id: 'lab', label: 'آزمایشگاه', icon: FlaskConical },
-  { id: 'timeline', label: 'خط زمانی', icon: Clock },
 ];
 
 export function MobileNav({ activeTab, onNavigate }: MobileNavProps) {

@@ -1,4 +1,4 @@
-import { ArrowLeft, FlaskConical, Play } from 'lucide-react';
+import { ArrowLeft, Clock, FlaskConical, Orbit } from 'lucide-react';
 import { CATEGORIES, COSMIC_STATS_2026 } from '../data/categories';
 import { ALL_OBJECTS, getCategoryCount } from '../data/catalog';
 import type { CategoryId } from '../types/cosmos';
@@ -12,7 +12,7 @@ interface HomeViewProps {
   onSelectCategory: (cat: CategoryId) => void;
   onSelectObject: (id: string) => void;
   onToggleBookmark: (id: string) => void;
-  onLaunch3D: () => void;
+  onOpenUniverse: (objectId?: string) => void;
 }
 
 export function HomeView({
@@ -21,7 +21,7 @@ export function HomeView({
   onSelectCategory,
   onSelectObject,
   onToggleBookmark,
-  onLaunch3D,
+  onOpenUniverse,
 }: HomeViewProps) {
   const featured = ALL_OBJECTS.filter((o) => o.featured).slice(0, 6);
   const recent2026 = ALL_OBJECTS.filter((o) => o.yearTag === '۲۰۲۶');
@@ -40,13 +40,17 @@ export function HomeView({
               از ستاره‌های زنده و مرده، تپ‌اخترها و سیاهچاله‌های تازه‌کشف‌شده Gaia DR4 تا جستجوی زنده در میان ۶٬۴۷۷ فراسیاره تأییدشده آرشیو ناسا — با زبان روان فارسی و منابع رسمی علمی.
             </p>
             <div className="hero-actions">
-              <button className="btn-primary" onClick={() => onNavigate('explore')}>
-                شروع کاوش در {toFa(ALL_OBJECTS.length)} جرم کلیدی
-                <ArrowLeft size={16} />
+              <button className="btn-primary" onClick={() => onOpenUniverse('earth')}>
+                <Orbit size={17} />
+                ورود به جهان سه‌بعدی (شروع از زمین)
               </button>
-              <button className="btn-secondary" onClick={onLaunch3D}>
-                <Play size={15} fill="currentColor" />
-                شبیه‌ساز سه‌بعدی سیاهچاله
+              <button className="btn-secondary" onClick={() => onNavigate('explore')}>
+                کاوشگر {toFa(ALL_OBJECTS.length)} جرم کلیدی
+                <ArrowLeft size={15} />
+              </button>
+              <button className="btn-secondary" onClick={() => onNavigate('timeline')}>
+                <Clock size={15} />
+                خط زمانی
               </button>
             </div>
           </div>
