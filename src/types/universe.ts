@@ -82,4 +82,5 @@ export interface UniverseCallbacks {
   onStateChange?: (snap: UniverseSnapshot) => void;
   onLabelsUpdate?: (labels: ProjectedLabel[]) => void;
   onContextError?: (msg: string) => void;
+  onUserInteract?: () => void;
 }

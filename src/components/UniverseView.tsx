@@ -12,8 +12,10 @@ import {
   EyeOff,
   Gauge,
   Globe,
+  List,
   Pause,
   Play,
+  RotateCcw,
   Search,
   SlidersHorizontal,
   Sparkles,
@@ -33,6 +35,11 @@ import {
 } from 'react';
 import { ALL_OBJECTS, OBJECTS_BY_ID } from '../data/catalog';
 import { CATEGORIES } from '../data/categories';
+import {
+  getObjectChapterLabel,
+  TOUR_ROUTES,
+  TOUR_ROUTES_BY_ID,
+} from '../data/tours';
 import { SCALE_TIERS, UNIVERSE_NODE_MAP } from '../data/universeCoords';
 import type { CategoryId } from '../types/cosmos';
 import type { ProjectedLabel, ScaleTierId, UniverseSnapshot } from '../types/universe';
@@ -53,40 +60,55 @@ interface UniverseViewProps {
 type DrawerFilter = CategoryId | 'all' | 'saved';
 type QualityMode = 'auto' | 'high' | 'ultra';
 
+interface SavedTourProgress {
+  routeId: string;
+  index: number;
+}
+
 const SPEED_STEPS = [0.5, 1, 3] as const;
+const TOUR_SPEED_STEPS = [12, 7, 4] as const;
+const TOUR_STORAGE_KEY = 'keyhan-nameh-tour-progress-v1';
+
 const QUALITY_STEPS: ReadonlyArray<{ id: QualityMode; label: string }> = [
   { id: 'auto', label: 'خودکار' },
   { id: 'high', label: 'بالا' },
   { id: 'ultra', label: 'حداکثر' },
 ];
 
-const TOUR_STOPS: ReadonlyArray<{ id: string; title: string; note: string }> = [
-  {
-    id: 'earth',
-    title: 'زمین و ماه — نقطه شروع ما',
-    note: 'تنها سیاره شناخته‌شده دارای حیات. از این‌جا می‌تونی تا دورترین لبه‌های کیهان زوم‌اوت کنی.',
-  },
-  {
-    id: 'saturn',
-    title: 'زحل و حلقه‌های یخی',
-    note: 'پهنای حلقه‌های یخی و سنگی زحل بیش از ۲۸۰ هزار کیلومتر است، ولی ضخامتشان در بسیاری جاها کمتر از ۱۰۰ متر است.',
-  },
-  {
-    id: 'gaia-bh21',
-    title: 'Gaia BH21 — همسایه تاریک',
-    note: 'نزدیک‌ترین سیاهچاله خفته شناخته‌شده به زمین؛ کشف تاریخی دسامبر ۲۰۲۶ در فاصله تنها ~۶۵۰ سال نوری.',
-  },
-  {
-    id: 'sagittarius-a',
-    title: 'کمان ای* — قلب راه شیری',
-    note: 'سیاهچاله ابرپرجرم مرکز کهکشان ما با جرمی بیش از ۴.۳ میلیون برابر خورشید.',
-  },
-  {
-    id: 'ton-618',
-    title: 'TON 618 — هیولای کیهان دور',
-    note: 'یکی از درخشان‌ترین کوازارهای شناخته‌شده؛ افق رویداد آن آن‌قدر پهن است که کل منظومه شمسی در آن جا می‌شود.',
-  },
-];
+const CHAPTER_SHORT_LABELS: Record<number, string> = {
+  0: 'منظومه',
+  1: 'همسایگی',
+  2: 'راه شیری',
+  3: 'کهکشان‌ها',
+  4: 'کیهان دور',
+};
+
+function loadSavedTourProgress(): SavedTourProgress | null {
+  try {
+    const raw = window.localStorage.getItem(TOUR_STORAGE_KEY);
+    if (!raw) return null;
+    const parsed = JSON.parse(raw) as Partial<SavedTourProgress>;
+    if (typeof parsed.routeId !== 'string' || typeof parsed.index !== 'number') return null;
+    const route = TOUR_ROUTES_BY_ID.get(parsed.routeId);
+    if (!route || route.objectIds.length === 0) return null;
+    const safeIdx = Math.max(0, Math.min(route.objectIds.length - 1, Math.floor(parsed.index)));
+    return { routeId: route.id, index: safeIdx };
+  } catch {
+    return null;
+  }
+}
+
+function saveTourProgress(progress: SavedTourProgress | null): void {
+  try {
+    if (!progress) {
+      window.localStorage.removeItem(TOUR_STORAGE_KEY);
+    } else {
+      window.localStorage.setItem(TOUR_STORAGE_KEY, JSON.stringify(progress));
+    }
+  } catch {
+    // ignore storage errors in private/sandboxed WebViews
+  }
+}
 
 const TIER_SHORT_LABELS: Record<ScaleTierId, string> = {
   0: 'زمین',
@@ -201,7 +223,20 @@ export function UniverseView({
   const [drawerFilter, setDrawerFilter] = useState<DrawerFilter>('all');
   const [searchQuery, setSearchQuery] = useState('');
   const [qualityMode, setQualityMode] = useState<QualityMode>('auto');
+  const [tourMenuOpen, setTourMenuOpen] = useState(false);
+  const [tourRouteId, setTourRouteId] = useState<string | null>(null);
   const [tourIndex, setTourIndex] = useState<number | null>(null);
+  const [tourPlaying, setTourPlaying] = useState(false);
+  const [tourSpeedSec, setTourSpeedSec] = useState<number>(7);
+  const [tourAutoPaused, setTourAutoPaused] = useState(false);
+  const [savedTour, setSavedTour] = useState<SavedTourProgress | null>(() =>
+    loadSavedTourProgress()
+  );
+
+  const activeTourRoute = useMemo(
+    () => (tourRouteId ? TOUR_ROUTES_BY_ID.get(tourRouteId) ?? null : null),
+    [tourRouteId]
+  );
 
   // Desktop/tablet (>=640px) opens expanded; narrow phones (<640px) keep sleek 1-row pill bar until expanded
   const [dismissedObjectId, setDismissedObjectId] = useState<string | null>(null);
@@ -343,6 +378,16 @@ export function UniverseView({
             onContextError: (msg: string) => {
               failInit(msg);
             },
+            onUserInteract: () => {
+              if (cancelled) return;
+              setTourPlaying((prev) => {
+                if (prev) {
+                  setTourAutoPaused(true);
+                  return false;
+                }
+                return prev;
+              });
+            },
           },
           startId
         );
@@ -394,11 +439,13 @@ export function UniverseView({
     engineRef.current.flyToObject(initialObjectId);
   }, [initialObjectId]);
 
-  // Escape key closes drawer first, then collapses/closes UI overlays
+  // Escape key closes tour menu or drawer first, then restores hidden UI
   useEffect(() => {
     const onKeyDown = (e: KeyboardEvent) => {
       if (e.key === 'Escape') {
-        if (drawerOpen) {
+        if (tourMenuOpen) {
+          setTourMenuOpen(false);
+        } else if (drawerOpen) {
           setDrawerOpen(false);
         } else if (uiHidden) {
           setUiHidden(false);
@@ -407,10 +454,13 @@ export function UniverseView({
     };
     window.addEventListener('keydown', onKeyDown);
     return () => window.removeEventListener('keydown', onKeyDown);
-  }, [drawerOpen, uiHidden]);
+  }, [tourMenuOpen, drawerOpen, uiHidden]);
 
   const flyToObject = useCallback(
-    (id: string, options?: { closeDrawer?: boolean; preserveExpanded?: boolean }) => {
+    (
+      id: string,
+      options?: { closeDrawer?: boolean; preserveExpanded?: boolean; showTrail?: boolean }
+    ) => {
       if (!OBJECTS_BY_ID.has(id)) return;
       const closeDrawer = options?.closeDrawer ?? true;
       const preserveExpanded = options?.preserveExpanded ?? false;
@@ -423,7 +473,7 @@ export function UniverseView({
         setDrawerOpen(false);
       }
       initialMountTargetRef.current = id;
-      engineRef.current?.flyToObject(id);
+      engineRef.current?.flyToObject(id, { showTrail: options?.showTrail });
       onObjectChangeRef.current?.(id);
     },
     [dismissHint]
@@ -478,28 +528,141 @@ export function UniverseView({
     engineRef.current?.setQualityMode(next);
   }, [qualityMode]);
 
-  const handleToggleTour = useCallback(() => {
+  const handleToggleTourMenu = useCallback(() => {
     setDrawerOpen(false);
     dismissHint();
-    setTourIndex((prev) => {
-      if (prev !== null) return null;
-      const first = TOUR_STOPS[0];
-      flyToObject(first.id, { closeDrawer: true, preserveExpanded: true });
-      return 0;
-    });
-  }, [dismissHint, flyToObject]);
+    setTourMenuOpen((prev) => !prev);
+  }, [dismissHint]);
+
+  const handleStartTour = useCallback(
+    (routeId: string, startIndex = 0) => {
+      const route = TOUR_ROUTES_BY_ID.get(routeId);
+      if (!route || route.objectIds.length === 0) return;
+      const safeIdx = clamp(startIndex, 0, route.objectIds.length - 1);
+      setDrawerOpen(false);
+      setTourMenuOpen(false);
+      dismissHint();
+      setTourRouteId(route.id);
+      setTourIndex(safeIdx);
+      setTourPlaying(true);
+      setTourAutoPaused(false);
+      const progress: SavedTourProgress = { routeId: route.id, index: safeIdx };
+      setSavedTour(progress);
+      saveTourProgress(progress);
+      flyToObject(route.objectIds[safeIdx], {
+        closeDrawer: true,
+        preserveExpanded: true,
+        showTrail: true,
+      });
+    },
+    [dismissHint, flyToObject]
+  );
+
+  const handleJumpTourIndex = useCallback(
+    (nextIndex: number) => {
+      if (!activeTourRoute || activeTourRoute.objectIds.length === 0) return;
+      const safeIdx = clamp(nextIndex, 0, activeTourRoute.objectIds.length - 1);
+      setTourIndex(safeIdx);
+      setTourAutoPaused(false);
+      const progress: SavedTourProgress = { routeId: activeTourRoute.id, index: safeIdx };
+      setSavedTour(progress);
+      saveTourProgress(progress);
+      flyToObject(activeTourRoute.objectIds[safeIdx], {
+        closeDrawer: true,
+        preserveExpanded: true,
+        showTrail: true,
+      });
+    },
+    [activeTourRoute, flyToObject]
+  );
 
   const handleStepTour = useCallback(
     (delta: -1 | 1) => {
-      setTourIndex((prev) => {
-        if (prev === null) return null;
-        const next = (prev + delta + TOUR_STOPS.length) % TOUR_STOPS.length;
-        flyToObject(TOUR_STOPS[next].id, { closeDrawer: true, preserveExpanded: true });
-        return next;
-      });
+      if (!activeTourRoute || tourIndex === null) return;
+      const len = activeTourRoute.objectIds.length;
+      if (len === 0) return;
+      const next = (tourIndex + delta + len) % len;
+      handleJumpTourIndex(next);
     },
-    [flyToObject]
+    [activeTourRoute, tourIndex, handleJumpTourIndex]
   );
+
+  const handleToggleTourPlay = useCallback(() => {
+    if (!activeTourRoute || tourIndex === null) return;
+    if (tourPlaying) {
+      setTourPlaying(false);
+      return;
+    }
+    setTourAutoPaused(false);
+    // If already at the final stop, restart cleanly from station 1
+    if (tourIndex >= activeTourRoute.objectIds.length - 1) {
+      handleJumpTourIndex(0);
+    }
+    setTourPlaying(true);
+  }, [activeTourRoute, tourIndex, tourPlaying, handleJumpTourIndex]);
+
+  const handleCycleTourSpeed = useCallback(() => {
+    setTourSpeedSec((prev) => {
+      const idx = TOUR_SPEED_STEPS.indexOf(prev as (typeof TOUR_SPEED_STEPS)[number]);
+      return TOUR_SPEED_STEPS[(idx + 1) % TOUR_SPEED_STEPS.length];
+    });
+  }, []);
+
+  const handleCloseTour = useCallback(() => {
+    setTourPlaying(false);
+    setTourAutoPaused(false);
+    setTourRouteId(null);
+    setTourIndex(null);
+    engineRef.current?.setTourOrbit(false);
+  }, []);
+
+  // Keep engine's gentle orbit synced with active auto-playing tour
+  useEffect(() => {
+    const shouldOrbit = Boolean(
+      activeTourRoute &&
+        tourIndex !== null &&
+        tourPlaying &&
+        !tourMenuOpen &&
+        !drawerOpen &&
+        !uiHidden &&
+        !contextError
+    );
+    engineRef.current?.setTourOrbit(shouldOrbit);
+  }, [activeTourRoute, tourIndex, tourPlaying, tourMenuOpen, drawerOpen, uiHidden, contextError]);
+
+  // Auto-advance timer during guided tour (pauses gracefully on final stop or user interaction)
+  useEffect(() => {
+    if (
+      !activeTourRoute ||
+      tourIndex === null ||
+      !tourPlaying ||
+      tourMenuOpen ||
+      drawerOpen ||
+      uiHidden ||
+      contextError
+    ) {
+      return;
+    }
+    const timer = window.setTimeout(() => {
+      const next = tourIndex + 1;
+      if (next >= activeTourRoute.objectIds.length) {
+        setTourPlaying(false);
+        return;
+      }
+      handleJumpTourIndex(next);
+    }, tourSpeedSec * 1000);
+    return () => window.clearTimeout(timer);
+  }, [
+    activeTourRoute,
+    tourIndex,
+    tourPlaying,
+    tourSpeedSec,
+    tourMenuOpen,
+    drawerOpen,
+    uiHidden,
+    contextError,
+    handleJumpTourIndex,
+  ]);
 
   const activeQualityLabel =
     QUALITY_STEPS.find((q) => q.id === qualityMode)?.label ?? 'خودکار';
@@ -639,6 +802,7 @@ export function UniverseView({
   const showInfoCard = Boolean(
     activeObject &&
       tourIndex === null &&
+      !tourMenuOpen &&
       dismissedObjectId !== activeObject.id &&
       !uiHidden &&
       !contextError &&
@@ -679,7 +843,7 @@ export function UniverseView({
               بازگشت به کیهان‌نامه
             </button>
             <div style={{ fontSize: '10px', color: 'var(--text-muted)', opacity: 0.7 }} dir="ltr">
-              Build v1.5 • Streaming LOD
+              Build v1.6 • Streaming LOD
             </div>
           </div>
         </div>
@@ -728,7 +892,10 @@ export function UniverseView({
                 <button
                   type="button"
                   className={`uv-icon-btn ${drawerOpen ? 'active' : ''}`}
-                  onClick={() => setDrawerOpen((o) => !o)}
+                  onClick={() => {
+                    setTourMenuOpen(false);
+                    setDrawerOpen((o) => !o);
+                  }}
                   title="لیست مقاصد سفر"
                   aria-label="لیست مقاصد سفر"
                 >
@@ -764,9 +931,9 @@ export function UniverseView({
                 </button>
                 <button
                   type="button"
-                  className={`uv-icon-btn ${tourIndex !== null ? 'active' : ''}`}
-                  onClick={handleToggleTour}
-                  title="تور هدایت‌شده کیهانی"
+                  className={`uv-icon-btn ${tourMenuOpen || activeTourRoute !== null ? 'active' : ''}`}
+                  onClick={handleToggleTourMenu}
+                  title="تورهای هدایت‌شده کیهانی"
                   aria-label="تور کیهانی"
                 >
                   <Sparkles size={14} />
@@ -844,7 +1011,10 @@ export function UniverseView({
               <button
                 type="button"
                 className={`uv-icon-btn ${drawerOpen ? 'active' : ''}`}
-                onClick={() => setDrawerOpen((o) => !o)}
+                onClick={() => {
+                  setTourMenuOpen(false);
+                  setDrawerOpen((o) => !o);
+                }}
                 title="لیست مقاصد سفر"
                 aria-label="لیست مقاصد سفر"
               >
@@ -883,9 +1053,9 @@ export function UniverseView({
               </button>
               <button
                 type="button"
-                className={`uv-icon-btn ${tourIndex !== null ? 'active' : ''}`}
-                onClick={handleToggleTour}
-                title="تور هدایت‌شده کیهانی (۵ ایستگاه)"
+                className={`uv-icon-btn ${tourMenuOpen || activeTourRoute !== null ? 'active' : ''}`}
+                onClick={handleToggleTourMenu}
+                title="تورهای هدایت‌شده کیهانی"
                 aria-label="تور کیهانی"
               >
                 <Sparkles size={14} />
@@ -906,6 +1076,7 @@ export function UniverseView({
                 className="uv-icon-btn"
                 onClick={() => {
                   setDrawerOpen(false);
+                  setTourMenuOpen(false);
                   setUiHidden(true);
                 }}
                 title="مخفی‌کردن کنترل‌ها"
@@ -922,7 +1093,7 @@ export function UniverseView({
       {!uiHidden && !contextError && (
         <div
           className={`uv-hint ${showInfoCard ? 'with-card' : ''} ${
-            !hintVisible || drawerOpen ? 'is-hidden' : ''
+            !hintVisible || drawerOpen || tourMenuOpen || activeTourRoute !== null ? 'is-hidden' : ''
           }`}
           role="status"
         >
@@ -1251,47 +1422,275 @@ export function UniverseView({
         </>
       )}
 
-      {/* Guided 5-Stop Cosmic Tour Card */}
-      {!uiHidden && !contextError && !drawerOpen && tourIndex !== null && (() => {
-        const stop = TOUR_STOPS[tourIndex];
+      {/* Multi-Route Cosmic Tour Selector Sheet */}
+      {!uiHidden && !contextError && !drawerOpen && tourMenuOpen && (() => {
+        const coreRoutes = TOUR_ROUTES.filter((r) => r.kind === 'core');
+        const chipRoutes = TOUR_ROUTES.filter((r) => r.kind === 'chip');
+        const savedRoute = savedTour ? TOUR_ROUTES_BY_ID.get(savedTour.routeId) ?? null : null;
         return (
-          <aside className="uv-tour-card uv-glass" aria-label="تور هدایت‌شده کیهانی">
-            <div className="uv-tour-head">
-              <span className="uv-tour-badge">
-                <Sparkles size={13} />
-                تور هدایت‌شده کیهانی
-              </span>
-              <span className="uv-tour-step">
-                ایستگاه {toFa(tourIndex + 1)} از {toFa(TOUR_STOPS.length)}
-              </span>
-            </div>
-            <div className="uv-tour-title">{stop.title}</div>
-            <p className="uv-tour-text">{stop.note}</p>
-            <div className="uv-tour-actions">
-              <div style={{ display: 'flex', gap: 6 }}>
-                <button type="button" className="uv-hop-btn" onClick={() => handleStepTour(-1)}>
-                  <ChevronRight size={14} />
-                  قبلی
-                </button>
-                <button type="button" className="uv-hop-btn" onClick={() => handleStepTour(1)}>
-                  بعدی
-                  <ChevronLeft size={14} />
-                </button>
-              </div>
-              <div style={{ display: 'flex', gap: 6 }}>
+          <>
+            <div
+              className="uv-drawer-scrim"
+              onClick={() => setTourMenuOpen(false)}
+              aria-hidden="true"
+            />
+            <aside className="uv-tour-sheet uv-glass" aria-label="انتخاب مسیر تور کیهانی">
+              <div className="uv-sheet-handle" aria-hidden="true" />
+              <div className="uv-drawer-head">
+                <div className="uv-drawer-title">
+                  <Sparkles size={16} style={{ color: 'var(--gold)' }} />
+                  <span>تورهای هدایت‌شده کیهانی</span>
+                </div>
                 <button
                   type="button"
-                  className="uv-hop-btn"
-                  style={{ color: 'var(--gold)' }}
-                  onClick={() => onOpenObjectDetail(stop.id)}
+                  className="uv-card-icon-btn"
+                  onClick={() => setTourMenuOpen(false)}
+                  aria-label="بستن منوی تور"
                 >
-                  <BookOpen size={13} />
-                  مقاله
-                </button>
-                <button type="button" className="uv-hop-btn" onClick={() => setTourIndex(null)}>
-                  پایان
+                  <X size={15} />
                 </button>
               </div>
+
+              {savedRoute && savedTour && (
+                <button
+                  type="button"
+                  className="uv-tour-resume"
+                  onClick={() => handleStartTour(savedRoute.id, savedTour.index)}
+                >
+                  <div className="uv-tour-resume-info">
+                    <RotateCcw size={14} style={{ color: 'var(--gold)', flexShrink: 0 }} />
+                    <span>
+                      ادامه سفر قبلی: <strong>{savedRoute.title}</strong>
+                    </span>
+                  </div>
+                  <span className="uv-tour-resume-step">
+                    ایستگاه {toFa(savedTour.index + 1)} از {toFa(savedRoute.objectIds.length)}
+                  </span>
+                </button>
+              )}
+
+              <div className="uv-tour-grid">
+                {coreRoutes.map((route) => {
+                  const isCurrent = tourRouteId === route.id;
+                  return (
+                    <button
+                      key={route.id}
+                      type="button"
+                      className={`uv-tour-option ${isCurrent ? 'active' : ''}`}
+                      onClick={() => handleStartTour(route.id, 0)}
+                    >
+                      <div className="uv-tour-option-top">
+                        <span
+                          className="uv-tour-dot"
+                          style={{ backgroundColor: route.accent, boxShadow: `0 0 8px ${route.accent}` }}
+                        />
+                        <span className="uv-tour-option-title">{route.title}</span>
+                        <span className="uv-tour-option-count">
+                          {toFa(route.objectIds.length)} ایستگاه
+                        </span>
+                      </div>
+                      <p className="uv-tour-option-sub">{route.subtitle}</p>
+                    </button>
+                  );
+                })}
+              </div>
+
+              <div className="uv-tour-chip-label">تور سریع بر اساس دسته</div>
+              <div className="uv-tour-chips">
+                {chipRoutes.map((route) => {
+                  const isCurrent = tourRouteId === route.id;
+                  return (
+                    <button
+                      key={route.id}
+                      type="button"
+                      className={`uv-tour-chip ${isCurrent ? 'active' : ''}`}
+                      onClick={() => handleStartTour(route.id, 0)}
+                    >
+                      <span
+                        className="uv-tour-chip-dot"
+                        style={{ backgroundColor: route.accent }}
+                      />
+                      <span>{route.shortTitle}</span>
+                      <span className="uv-tour-chip-count">{toFa(route.objectIds.length)}</span>
+                    </button>
+                  );
+                })}
+              </div>
+            </aside>
+          </>
+        );
+      })()}
+
+      {/* Minimal Floating Documentary Tour Mini-Player */}
+      {!uiHidden && !contextError && !drawerOpen && !tourMenuOpen && activeTourRoute && tourIndex !== null && (() => {
+        const stopId = activeTourRoute.objectIds[tourIndex];
+        const stopObj = OBJECTS_BY_ID.get(stopId);
+        if (!stopObj) return null;
+        const total = activeTourRoute.objectIds.length;
+        const isLastStop = tourIndex >= total - 1;
+        const activeChapter = activeTourRoute.chapters.find(
+          (ch) => tourIndex >= ch.startIndex && tourIndex <= ch.endIndex
+        );
+        const chapterTag = activeChapter
+          ? `فصل ${toFa(activeChapter.index + 1)}: ${activeChapter.label}`
+          : getObjectChapterLabel(stopObj.id) || activeTourRoute.shortTitle;
+
+        return (
+          <aside className="uv-tour-player uv-glass" aria-label={`تور ${activeTourRoute.title}`}>
+            <div className="uv-tp-top">
+              <div className="uv-tp-meta">
+                <span
+                  className="uv-tour-dot"
+                  style={{
+                    backgroundColor: activeTourRoute.accent,
+                    boxShadow: `0 0 8px ${activeTourRoute.accent}`,
+                  }}
+                />
+                <span className="uv-tp-route">{chapterTag}</span>
+                <span className="uv-tp-sep">•</span>
+                <span className="uv-tp-dist">
+                  {stopObj.id === 'earth' ? 'مبنای فاصله‌ها' : stopObj.distance.label}
+                </span>
+              </div>
+              <div className="uv-tp-top-right">
+                <span className="uv-tp-step">
+                  {toFa(tourIndex + 1)} / {toFa(total)}
+                </span>
+                <button
+                  type="button"
+                  className="uv-tp-icon-btn"
+                  onClick={() => setTourMenuOpen(true)}
+                  title="تغییر مسیر تور"
+                  aria-label="تغییر مسیر تور"
+                >
+                  <List size={13} />
+                </button>
+                <button
+                  type="button"
+                  className="uv-tp-icon-btn"
+                  onClick={handleCloseTour}
+                  title="بستن تور"
+                  aria-label="بستن تور"
+                >
+                  <X size={13} />
+                </button>
+              </div>
+            </div>
+
+            <div className="uv-tp-main">
+              <img
+                className="uv-tp-thumb"
+                src={stopObj.image}
+                alt={stopObj.name}
+              />
+              <div className="uv-tp-text-col">
+                <div className="uv-tp-title-row">
+                  <span className="uv-tp-title">{stopObj.name}</span>
+                  {tourAutoPaused && !tourPlaying && (
+                    <span className="uv-tp-paused-pill">توقف برای تماشا</span>
+                  )}
+                </div>
+                <p className="uv-tp-desc">{stopObj.shortDesc}</p>
+              </div>
+            </div>
+
+            {activeTourRoute.chapters.length > 1 && (
+              <div className="uv-tp-chapters" role="tablist" aria-label="فصل‌های سفر کامل">
+                {activeTourRoute.chapters.map((ch) => {
+                  const active = activeChapter?.index === ch.index;
+                  return (
+                    <button
+                      key={ch.index}
+                      type="button"
+                      className={`uv-tp-ch-pill ${active ? 'active' : ''}`}
+                      onClick={() => handleJumpTourIndex(ch.startIndex)}
+                      title={`پرش به ${ch.label}`}
+                    >
+                      {toFa(ch.index + 1)}. {CHAPTER_SHORT_LABELS[ch.index] ?? ch.label}
+                    </button>
+                  );
+                })}
+              </div>
+            )}
+
+            <div className="uv-tp-controls">
+              <div className="uv-tp-transport">
+                <button
+                  type="button"
+                  className="uv-tp-ctrl-btn"
+                  onClick={() => handleStepTour(-1)}
+                  title="ایستگاه قبلی"
+                  aria-label="ایستگاه قبلی"
+                >
+                  <ChevronRight size={15} />
+                </button>
+                <button
+                  type="button"
+                  className={`uv-tp-play-btn ${tourPlaying ? 'is-playing' : ''}`}
+                  onClick={handleToggleTourPlay}
+                  title={tourPlaying ? 'توقف موقت' : isLastStop ? 'پخش از ابتدا' : 'پخش خودکار'}
+                  aria-label={tourPlaying ? 'توقف موقت' : 'پخش خودکار'}
+                >
+                  {tourPlaying ? (
+                    <>
+                      <Pause size={13} />
+                      <span>توقف</span>
+                    </>
+                  ) : (
+                    <>
+                      {isLastStop ? <RotateCcw size={13} /> : <Play size={13} />}
+                      <span>{isLastStop ? 'دوباره' : 'پخش'}</span>
+                    </>
+                  )}
+                </button>
+                <button
+                  type="button"
+                  className="uv-tp-ctrl-btn"
+                  onClick={() => handleStepTour(1)}
+                  title="ایستگاه بعدی"
+                  aria-label="ایستگاه بعدی"
+                >
+                  <ChevronLeft size={15} />
+                </button>
+              </div>
+
+              <div className="uv-tp-secondary">
+                <button
+                  type="button"
+                  className="uv-tp-speed-btn"
+                  onClick={handleCycleTourSpeed}
+                  title="تغییر زمان توقف روی هر جرم"
+                  aria-label={`زمان توقف ${toFa(tourSpeedSec)} ثانیه`}
+                >
+                  {toFa(tourSpeedSec)}ث
+                </button>
+                <button
+                  type="button"
+                  className="uv-tp-detail-btn"
+                  onClick={() => {
+                    setTourPlaying(false);
+                    onOpenObjectDetail(stopObj.id);
+                  }}
+                >
+                  <BookOpen size={13} />
+                  <span>جزئیات</span>
+                </button>
+              </div>
+            </div>
+
+            <div className="uv-tp-progress-track" aria-hidden="true">
+              {tourPlaying ? (
+                <div
+                  key={`${activeTourRoute.id}-${tourIndex}-${tourSpeedSec}`}
+                  className="uv-tp-progress-fill"
+                  style={{ animationDuration: `${tourSpeedSec}s` }}
+                />
+              ) : (
+                <div
+                  className="uv-tp-progress-static"
+                  style={{ width: `${((tourIndex + 1) / total) * 100}%` }}
+                />
+              )}
             </div>
           </aside>
         );

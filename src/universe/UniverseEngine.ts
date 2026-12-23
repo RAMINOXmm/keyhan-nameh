@@ -543,6 +543,13 @@ export class UniverseEngine {
   private isPaused = false;
   private speed = 1;
   private showLabels = true;
+  private tourOrbitEnabled = false;
+  private tourTrailLine: THREE.Line | null = null;
+  private tourTrailGeo: THREE.BufferGeometry | null = null;
+  private tourTrailMat: THREE.LineBasicMaterial | null = null;
+  private tourTrailStartMs = 0;
+  private tourTrailDurationSec = 2.6;
+  private readonly tourTrailPositions = new Float32Array(40 * 3);
   private activeObjectId: string | null = 'earth';
   private anchorNodeId: string | null = 'earth';
   private hoveredObjectId: string | null = null;
@@ -1130,7 +1137,57 @@ export class UniverseEngine {
     return runtime;
   }
 
-  public flyToObject(id: string): void {
+  public setTourOrbit(enabled: boolean): void {
+    this.tourOrbitEnabled = enabled;
+  }
+
+  private showFlightTrail(start: THREE.Vector3, end: THREE.Vector3, lift: number, flightSec: number): void {
+    const dist = start.distanceTo(end);
+    if (dist < 1.5) return;
+
+    if (!this.tourTrailLine) {
+      this.tourTrailGeo = new THREE.BufferGeometry();
+      this.tourTrailGeo.setAttribute(
+        'position',
+        new THREE.BufferAttribute(this.tourTrailPositions, 3)
+      );
+      this.tourTrailMat = new THREE.LineBasicMaterial({
+        color: '#e5b567',
+        transparent: true,
+        opacity: 0,
+        blending: THREE.AdditiveBlending,
+        depthWrite: false,
+        depthTest: true,
+      });
+      this.tourTrailLine = new THREE.Line(this.tourTrailGeo, this.tourTrailMat);
+      this.tourTrailLine.frustumCulled = false;
+      this.tourTrailLine.renderOrder = 15;
+      this.tourTrailLine.visible = false;
+      this.scene.add(this.tourTrailLine);
+    }
+
+    const midX = (start.x + end.x) * 0.5;
+    const midY = (start.y + end.y) * 0.5 + (lift > 0 ? lift * 0.48 : Math.min(dist * 0.14, 18));
+    const midZ = (start.z + end.z) * 0.5;
+    const count = 40;
+    const arr = this.tourTrailPositions;
+    for (let i = 0; i < count; i++) {
+      const t = i / (count - 1);
+      const inv = 1 - t;
+      arr[i * 3] = inv * inv * start.x + 2 * inv * t * midX + t * t * end.x;
+      arr[i * 3 + 1] = inv * inv * start.y + 2 * inv * t * midY + t * t * end.y;
+      arr[i * 3 + 2] = inv * inv * start.z + 2 * inv * t * midZ + t * t * end.z;
+    }
+    if (this.tourTrailGeo) {
+      (this.tourTrailGeo.getAttribute('position') as THREE.BufferAttribute).needsUpdate = true;
+    }
+    this.tourTrailStartMs = performance.now();
+    this.tourTrailDurationSec = flightSec + 1.4;
+    this.tourTrailLine.visible = true;
+    if (this.tourTrailMat) this.tourTrailMat.opacity = 0.08;
+  }
+
+  public flyToObject(id: string, options?: { showTrail?: boolean }): void {
     if (this.disposed) return;
     const runtime = this.ensureNodeBuilt(id);
     if (!runtime || !this.controls) return;
@@ -1149,6 +1206,10 @@ export class UniverseEngine {
 
     const durationSec = clamp(1.35 + Math.log10(1 + travelDist) * 0.16, 1.35, 2.05);
     const arcLift = travelDist > 60 ? clamp(travelDist * 0.22, 22, 2600) : 0;
+
+    if (options?.showTrail) {
+      this.showFlightTrail(startTarget, targetPos, arcLift, durationSec);
+    }
 
     this.activeFlight = {
       startTime: performance.now(),
@@ -1398,6 +1459,15 @@ export class UniverseEngine {
     } else {
       window.removeEventListener('resize', this.boundWindowResize);
     }
+
+    if (this.tourTrailLine) {
+      this.scene.remove(this.tourTrailLine);
+      this.tourTrailLine = null;
+    }
+    this.tourTrailGeo?.dispose();
+    this.tourTrailGeo = null;
+    this.tourTrailMat?.dispose();
+    this.tourTrailMat = null;
 
     if (this.controls) {
       this.controls.removeEventListener('start', this.boundControlsStart);
@@ -2122,6 +2192,7 @@ export class UniverseEngine {
     if (this.activeFlight) {
       this.activeFlight = null;
     }
+    this.callbacks.onUserInteract?.();
   }
 
   private handlePointerDown(e: PointerEvent): void {
@@ -2379,6 +2450,31 @@ export class UniverseEngine {
         this.camera.position.x += shiftX;
         this.camera.position.y += shiftY;
         this.camera.position.z += shiftZ;
+      }
+
+      // Gentle cinematic azimuth orbit while parked on a tour stop
+      if (this.tourOrbitEnabled && !this.isPaused && this.zoomEaseTimer <= 0) {
+        const ox = this.camera.position.x - this.controls.target.x;
+        const oz = this.camera.position.z - this.controls.target.z;
+        const ang = 0.085 * dt;
+        const c = Math.cos(ang);
+        const s = Math.sin(ang);
+        this.camera.position.x = this.controls.target.x + ox * c - oz * s;
+        this.camera.position.z = this.controls.target.z + ox * s + oz * c;
+        this.camera.lookAt(this.controls.target);
+      }
+    }
+
+    // Animate subtle golden travel arc trail during and briefly after tour hops
+    if (this.tourTrailLine && this.tourTrailLine.visible && this.tourTrailMat) {
+      const elapsed = (nowMs - this.tourTrailStartMs) / 1000;
+      if (elapsed >= this.tourTrailDurationSec) {
+        this.tourTrailLine.visible = false;
+        this.tourTrailMat.opacity = 0;
+      } else {
+        const t = elapsed / this.tourTrailDurationSec;
+        const fade = t < 0.2 ? t / 0.2 : Math.max(0, 1 - (t - 0.2) / 0.8);
+        this.tourTrailMat.opacity = fade * 0.42;
       }
     }
 
