@@ -103,7 +103,7 @@ export function LabView({ onOpenUniverse }: LabViewProps) {
       <div className="page-head">
         <h1 className="page-title">آزمایشگاه تعاملی کیهان</h1>
         <p className="page-lead">
-          سرنوشت ستاره‌ها را با تغییر جرم آزمایش کن، اندازه اجرام کیهانی را مقایسه کن و در جهان سه‌بعدی از زمین تا TON 618 پرواز کن.
+          سرنوشت ستاره‌ها را با تغییر جرم آزمایش کن، اندازه اجرام کیهانی را مقایسه کن و در جهان 3D از زمین تا TON 618 پرواز کن.
         </p>
       </div>
 
@@ -139,9 +139,10 @@ export function LabView({ onOpenUniverse }: LabViewProps) {
           <div className="preset-row">
             {[
               { label: 'کوتوله سرخ (۰.۲×)', val: 0.2 },
-              { label: 'هم‌جرم خورشید (۱×)', val: 1 },
-              { label: 'ستاره پرجرم (۱۲×)', val: 12 },
-              { label: 'ابرستاره (۳۵×)', val: 35 },
+              { label: 'سرنوشت خورشید (۱×)', val: 1 },
+              { label: 'ستاره شباهنگ (۲.۱×)', val: 2.1 },
+              { label: 'ابرنواختر (۱۲×)', val: 12 },
+              { label: 'سیاهچاله (۳۵×)', val: 35 },
             ].map((p) => (
               <button
                 key={p.val}
@@ -323,15 +324,15 @@ export function LabView({ onOpenUniverse }: LabViewProps) {
         {/* 3. Live 3D Universe Explorer Integration */}
         <section className="editorial-banner">
           <div className="editorial-text">
-            <p className="hero-kicker">کاوشگر بلادرنگ سه‌بعدی</p>
-            <h2 className="section-title">کاوشگر سه‌بعدی کل کیهان (از زمین تا TON 618)</h2>
+            <p className="hero-kicker">کاوشگر بلادرنگ 3D</p>
+            <h2 className="section-title">جهان 3D کیهان (از زمین تا TON 618)</h2>
             <p className="section-sub" style={{ marginTop: 8, fontSize: 14 }}>
               از سیاره زمین و ماه تا منظومه شمسی، همسایگی ستاره‌ای، کهکشان راه شیری و ابرسیاهچاله TON 618 در ۵ مقیاس پیوسته پرواز کن، هر ۶۴ جرم کاتالوگ را با فاصله واقعی و شناسنامه زنده ببین و بدون وقفه زوم کن.
             </p>
             <div className="hero-actions" style={{ marginTop: 20 }}>
               <button className="btn-primary" onClick={() => onOpenUniverse('ton-618')}>
                 <Orbit size={16} />
-                اجرای کاوشگر سه‌بعدی کل کیهان (از زمین تا TON 618)
+                ورود به جهان 3D (پرواز تا TON 618)
               </button>
               <button className="btn-secondary" onClick={() => onOpenUniverse('earth')}>
                 <Globe size={15} />

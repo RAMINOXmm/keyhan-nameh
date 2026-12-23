@@ -12,7 +12,7 @@ interface HeaderProps {
 
 const NAV_ITEMS: { id: RouteTab; label: string }[] = [
   { id: 'home', label: 'خانه' },
-  { id: 'universe', label: 'جهان سه‌بعدی' },
+  { id: 'universe', label: 'جهان 3D' },
   { id: 'explore', label: 'کاوشگر' },
   { id: 'nasa', label: 'آرشیو ناسا' },
   { id: 'lab', label: 'آزمایشگاه' },

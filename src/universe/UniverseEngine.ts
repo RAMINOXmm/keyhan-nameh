@@ -1330,6 +1330,24 @@ export class UniverseEngine {
     this.emitSnapshot(true);
   }
 
+  public setQualityMode(mode: 'auto' | 'high' | 'ultra'): void {
+    if (this.disposed || !this.renderer) return;
+    const qTier = getTextureQualityTier();
+    if (mode === 'ultra') {
+      this.currentDprCap = 2;
+    } else if (mode === 'high') {
+      this.currentDprCap = 1.5;
+    } else {
+      this.currentDprCap =
+        qTier === 'high' ? 2 : qTier === 'medium' ? 1.5 : 1.25;
+    }
+    this.renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, this.currentDprCap));
+    this.renderer.setSize(this.viewportWidth, this.viewportHeight);
+    this.emaFrameMs = 16.6;
+    this.lastDprCheckMs = performance.now();
+    this.updateProjectedLabels(true);
+  }
+
   private getFocusContext(zoom: number, dist: number): {
     activeNode: UniverseNode | undefined;
     isFocusedClose: boolean;

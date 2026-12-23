@@ -59,7 +59,6 @@ export interface CosmicObject {
   };
   facts: [string, string, string];
   sources: SourceLink[];
-  has3DSim?: boolean;
 }
 
 export interface CategoryMeta {

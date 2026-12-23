@@ -197,6 +197,16 @@
   display: none;
 }
 
+.uv-back-text-short {
+  display: none;
+}
+
+@media (min-width: 440px) {
+  .uv-back-text-short {
+    display: inline;
+  }
+}
+
 @media (min-width: 680px) {
   .uv-back-text-full {
     display: inline;
@@ -1398,3 +1408,69 @@
   color: var(--text);
   background: rgba(255, 255, 255, 0.11);
 }
+
+/* ============ GUIDED COSMIC TOUR CARD ============ */
+.uv-tour-card {
+  position: absolute;
+  left: 50%;
+  transform: translateX(-50%);
+  bottom: calc(104px + env(safe-area-inset-bottom));
+  z-index: 18;
+  width: min(calc(100vw - 20px), 420px);
+  border-radius: 18px;
+  padding: 13px 15px;
+  border: 1px solid rgba(229, 181, 103, 0.44);
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  pointer-events: auto;
+}
+
+@media (min-width: 900px) {
+  .uv-tour-card {
+    bottom: 24px;
+    width: 440px;
+  }
+}
+
+.uv-tour-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.uv-tour-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 11px;
+  font-weight: 700;
+  color: var(--gold);
+}
+
+.uv-tour-step {
+  font-size: 11px;
+  color: var(--text-muted);
+}
+
+.uv-tour-title {
+  font-size: 14.5px;
+  font-weight: 800;
+  color: var(--text);
+}
+
+.uv-tour-text {
+  font-size: 12.5px;
+  line-height: 1.6;
+  color: var(--text-secondary);
+}
+
+.uv-tour-actions {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  margin-top: 2px;
+}
+

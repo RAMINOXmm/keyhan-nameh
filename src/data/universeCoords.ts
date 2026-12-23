@@ -879,7 +879,7 @@ export const UNIVERSE_NODES: UniverseNode[] = [
     displayRadius: 175,
     color: '#f0b868',
     secondaryColor: '#ffdff5',
-    cameraDist: 1530,
+    cameraDist: 1960,
     showInZoomOut: true,
   },
   {

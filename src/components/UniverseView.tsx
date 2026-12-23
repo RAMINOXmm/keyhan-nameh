@@ -15,6 +15,8 @@ import {
   Pause,
   Play,
   Search,
+  SlidersHorizontal,
+  Sparkles,
   Tag,
   X,
 } from 'lucide-react';
@@ -49,8 +51,42 @@ interface UniverseViewProps {
 }
 
 type DrawerFilter = CategoryId | 'all' | 'saved';
+type QualityMode = 'auto' | 'high' | 'ultra';
 
 const SPEED_STEPS = [0.5, 1, 3] as const;
+const QUALITY_STEPS: ReadonlyArray<{ id: QualityMode; label: string }> = [
+  { id: 'auto', label: 'خودکار' },
+  { id: 'high', label: 'بالا' },
+  { id: 'ultra', label: 'حداکثر' },
+];
+
+const TOUR_STOPS: ReadonlyArray<{ id: string; title: string; note: string }> = [
+  {
+    id: 'earth',
+    title: 'زمین و ماه — نقطه شروع ما',
+    note: 'تنها سیاره شناخته‌شده دارای حیات. از این‌جا می‌تونی تا دورترین لبه‌های کیهان زوم‌اوت کنی.',
+  },
+  {
+    id: 'saturn',
+    title: 'زحل و حلقه‌های یخی',
+    note: 'پهنای حلقه‌های یخی و سنگی زحل بیش از ۲۸۰ هزار کیلومتر است، ولی ضخامتشان در بسیاری جاها کمتر از ۱۰۰ متر است.',
+  },
+  {
+    id: 'gaia-bh21',
+    title: 'Gaia BH21 — همسایه تاریک',
+    note: 'نزدیک‌ترین سیاهچاله خفته شناخته‌شده به زمین؛ کشف تاریخی دسامبر ۲۰۲۶ در فاصله تنها ~۶۵۰ سال نوری.',
+  },
+  {
+    id: 'sagittarius-a',
+    title: 'کمان ای* — قلب راه شیری',
+    note: 'سیاهچاله ابرپرجرم مرکز کهکشان ما با جرمی بیش از ۴.۳ میلیون برابر خورشید.',
+  },
+  {
+    id: 'ton-618',
+    title: 'TON 618 — هیولای کیهان دور',
+    note: 'یکی از درخشان‌ترین کوازارهای شناخته‌شده؛ افق رویداد آن آن‌قدر پهن است که کل منظومه شمسی در آن جا می‌شود.',
+  },
+];
 
 const TIER_SHORT_LABELS: Record<ScaleTierId, string> = {
   0: 'زمین',
@@ -164,6 +200,8 @@ export function UniverseView({
   const [drawerOpen, setDrawerOpen] = useState(false);
   const [drawerFilter, setDrawerFilter] = useState<DrawerFilter>('all');
   const [searchQuery, setSearchQuery] = useState('');
+  const [qualityMode, setQualityMode] = useState<QualityMode>('auto');
+  const [tourIndex, setTourIndex] = useState<number | null>(null);
 
   // Desktop/tablet (>=640px) opens expanded; narrow phones (<640px) keep sleek 1-row pill bar until expanded
   const [dismissedObjectId, setDismissedObjectId] = useState<string | null>(null);
@@ -433,6 +471,39 @@ export function UniverseView({
     setSnapshot((prev) => ({ ...prev, showLabels: next }));
   }, [snapshot.showLabels]);
 
+  const handleCycleQuality = useCallback(() => {
+    const idx = QUALITY_STEPS.findIndex((q) => q.id === qualityMode);
+    const next = QUALITY_STEPS[(idx + 1) % QUALITY_STEPS.length].id;
+    setQualityMode(next);
+    engineRef.current?.setQualityMode(next);
+  }, [qualityMode]);
+
+  const handleToggleTour = useCallback(() => {
+    setDrawerOpen(false);
+    dismissHint();
+    setTourIndex((prev) => {
+      if (prev !== null) return null;
+      const first = TOUR_STOPS[0];
+      flyToObject(first.id, { closeDrawer: true, preserveExpanded: true });
+      return 0;
+    });
+  }, [dismissHint, flyToObject]);
+
+  const handleStepTour = useCallback(
+    (delta: -1 | 1) => {
+      setTourIndex((prev) => {
+        if (prev === null) return null;
+        const next = (prev + delta + TOUR_STOPS.length) % TOUR_STOPS.length;
+        flyToObject(TOUR_STOPS[next].id, { closeDrawer: true, preserveExpanded: true });
+        return next;
+      });
+    },
+    [flyToObject]
+  );
+
+  const activeQualityLabel =
+    QUALITY_STEPS.find((q) => q.id === qualityMode)?.label ?? 'خودکار';
+
   // Continuous Zoom Slider (horizontal RTL on mobile, vertical bottom-to-top on desktop)
   const applyZoomFromPointer = useCallback(
     (clientX: number, clientY: number) => {
@@ -567,6 +638,7 @@ export function UniverseView({
   const zoomPct = clamp(snapshot.zoomLevel, 0, 100);
   const showInfoCard = Boolean(
     activeObject &&
+      tourIndex === null &&
       dismissedObjectId !== activeObject.id &&
       !uiHidden &&
       !contextError &&
@@ -607,7 +679,7 @@ export function UniverseView({
               بازگشت به کیهان‌نامه
             </button>
             <div style={{ fontSize: '10px', color: 'var(--text-muted)', opacity: 0.7 }} dir="ltr">
-              Build v4 • Streaming LOD
+              Build v1.5 • Streaming LOD
             </div>
           </div>
         </div>
@@ -689,6 +761,24 @@ export function UniverseView({
                   aria-label="برچسب‌ها"
                 >
                   <Tag size={14} />
+                </button>
+                <button
+                  type="button"
+                  className={`uv-icon-btn ${tourIndex !== null ? 'active' : ''}`}
+                  onClick={handleToggleTour}
+                  title="تور هدایت‌شده کیهانی"
+                  aria-label="تور کیهانی"
+                >
+                  <Sparkles size={14} />
+                </button>
+                <button
+                  type="button"
+                  className={`uv-icon-btn ${qualityMode !== 'auto' ? 'active' : ''}`}
+                  onClick={handleCycleQuality}
+                  title={`کیفیت گرافیک: ${activeQualityLabel}`}
+                  aria-label={`کیفیت گرافیک ${activeQualityLabel}`}
+                >
+                  <SlidersHorizontal size={13} />
                 </button>
                 <button
                   type="button"
@@ -790,6 +880,26 @@ export function UniverseView({
               >
                 <Tag size={14} />
                 <span className="uv-btn-label-desk">برچسب‌ها</span>
+              </button>
+              <button
+                type="button"
+                className={`uv-icon-btn ${tourIndex !== null ? 'active' : ''}`}
+                onClick={handleToggleTour}
+                title="تور هدایت‌شده کیهانی (۵ ایستگاه)"
+                aria-label="تور کیهانی"
+              >
+                <Sparkles size={14} />
+                <span className="uv-btn-label-desk">تور کیهانی</span>
+              </button>
+              <button
+                type="button"
+                className={`uv-icon-btn ${qualityMode !== 'auto' ? 'active' : ''}`}
+                onClick={handleCycleQuality}
+                title={`کیفیت گرافیک: ${activeQualityLabel}`}
+                aria-label={`کیفیت گرافیک ${activeQualityLabel}`}
+              >
+                <SlidersHorizontal size={14} />
+                <span className="uv-btn-label-desk">{activeQualityLabel}</span>
               </button>
               <button
                 type="button"
@@ -1140,6 +1250,52 @@ export function UniverseView({
           </aside>
         </>
       )}
+
+      {/* Guided 5-Stop Cosmic Tour Card */}
+      {!uiHidden && !contextError && !drawerOpen && tourIndex !== null && (() => {
+        const stop = TOUR_STOPS[tourIndex];
+        return (
+          <aside className="uv-tour-card uv-glass" aria-label="تور هدایت‌شده کیهانی">
+            <div className="uv-tour-head">
+              <span className="uv-tour-badge">
+                <Sparkles size={13} />
+                تور هدایت‌شده کیهانی
+              </span>
+              <span className="uv-tour-step">
+                ایستگاه {toFa(tourIndex + 1)} از {toFa(TOUR_STOPS.length)}
+              </span>
+            </div>
+            <div className="uv-tour-title">{stop.title}</div>
+            <p className="uv-tour-text">{stop.note}</p>
+            <div className="uv-tour-actions">
+              <div style={{ display: 'flex', gap: 6 }}>
+                <button type="button" className="uv-hop-btn" onClick={() => handleStepTour(-1)}>
+                  <ChevronRight size={14} />
+                  قبلی
+                </button>
+                <button type="button" className="uv-hop-btn" onClick={() => handleStepTour(1)}>
+                  بعدی
+                  <ChevronLeft size={14} />
+                </button>
+              </div>
+              <div style={{ display: 'flex', gap: 6 }}>
+                <button
+                  type="button"
+                  className="uv-hop-btn"
+                  style={{ color: 'var(--gold)' }}
+                  onClick={() => onOpenObjectDetail(stop.id)}
+                >
+                  <BookOpen size={13} />
+                  مقاله
+                </button>
+                <button type="button" className="uv-hop-btn" onClick={() => setTourIndex(null)}>
+                  پایان
+                </button>
+              </div>
+            </div>
+          </aside>
+        );
+      })()}
 
       {/* WebGL fallback error banner */}
       {contextError && (

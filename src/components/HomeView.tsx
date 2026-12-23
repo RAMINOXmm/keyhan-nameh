@@ -23,7 +23,7 @@ export function HomeView({
   onToggleBookmark,
   onOpenUniverse,
 }: HomeViewProps) {
-  const featured = ALL_OBJECTS.filter((o) => o.featured).slice(0, 6);
+  const featured = ALL_OBJECTS.filter((o) => o.featured).slice(0, 4);
   const recent2026 = ALL_OBJECTS.filter((o) => o.yearTag === '۲۰۲۶');
 
   return (
@@ -35,14 +35,14 @@ export function HomeView({
         <div className="container">
           <div className="hero-content">
             <p className="hero-kicker">دایره‌المعارف علمی و کاوشگر تعاملی فضا — ویرایش دسامبر ۲۰۲۶</p>
-            <h1 className="hero-title">هر آن‌چه بشر در کیهان کشف کرده، در یک نگاه شفاف</h1>
+            <h1 className="hero-title">هر آن‌چه بشر در کیهان کشف کرده، در یک نگاه روشن</h1>
             <p className="hero-desc">
-              از ستاره‌های زنده و مرده، تپ‌اخترها و سیاهچاله‌های تازه‌کشف‌شده Gaia DR4 تا جستجوی زنده در میان ۶٬۴۷۷ فراسیاره تأییدشده آرشیو ناسا — با زبان روان فارسی و منابع رسمی علمی.
+              از سیاره‌های زنده و ستاره‌های در حال مرگ تا سیاهچاله‌های تازه‌کشف‌شده <span className="ltr">Gaia DR4</span> و آرشیو فراسیاره‌های ناسا — با زبان دقیق و روان فارسی، مقایسه مقیاس و پرواز در <strong style={{ whiteSpace: 'nowrap' }}>جهان 3D</strong>.
             </p>
             <div className="hero-actions">
               <button className="btn-primary" onClick={() => onOpenUniverse('earth')}>
                 <Orbit size={17} />
-                ورود به جهان سه‌بعدی (شروع از زمین)
+                ورود به جهان 3D (شروع از زمین)
               </button>
               <button className="btn-secondary" onClick={() => onNavigate('explore')}>
                 کاوشگر {toFa(ALL_OBJECTS.length)} جرم کلیدی
@@ -51,6 +51,24 @@ export function HomeView({
               <button className="btn-secondary" onClick={() => onNavigate('timeline')}>
                 <Clock size={15} />
                 خط زمانی
+              </button>
+            </div>
+            <div className="quick-start-row" aria-label="شروع سریع بر اساس موضوع">
+              <span className="qs-label">شروع سریع:</span>
+              <button type="button" className="qs-chip" onClick={() => onOpenUniverse('solar-system')}>
+                منظومه شمسی در 3D
+              </button>
+              <button type="button" className="qs-chip" onClick={() => onSelectCategory('blackHoles')}>
+                عجیب‌ترین سیاهچاله‌ها
+              </button>
+              <button
+                type="button"
+                className="qs-chip"
+                onClick={() => {
+                  document.getElementById('discoveries-2026')?.scrollIntoView({ behavior: 'smooth' });
+                }}
+              >
+                کشفیات جدید ۲۰۲۶
               </button>
             </div>
           </div>
@@ -74,7 +92,7 @@ export function HomeView({
           <div className="section-header">
             <div>
               <h2 className="section-title">دسته‌بندی‌های اصلی کیهان</h2>
-              <p className="section-sub">روی هر دسته بزن تا شناسنامه‌های علمی، فاصله، سرنوشت و نکات شگفت‌انگیز اجرام آن را ببینی.</p>
+              <p className="section-sub">روی هر دسته بزن تا شناسنامه علمی، فاصله، مقیاس، سرگذشت و نکات جالب اجرام آن را ببینی.</p>
             </div>
             <button className="text-link-btn" onClick={() => onNavigate('explore')}>
               نمایش همه
@@ -99,7 +117,7 @@ export function HomeView({
       </section>
 
       {/* 2026 Discoveries */}
-      <section className="section-block" style={{ paddingTop: 0 }}>
+      <section id="discoveries-2026" className="section-block" style={{ paddingTop: 0 }}>
         <div className="container">
           <div className="section-header">
             <div>
@@ -167,6 +185,10 @@ export function HomeView({
               <h2 className="section-title">مدخل‌های برگزیده</h2>
               <p className="section-sub">شروع سریع با شناخته‌شده‌ترین و شگفت‌انگیزترین اجرام کشف‌شده.</p>
             </div>
+            <button className="text-link-btn" onClick={() => onNavigate('explore')}>
+              همه {toFa(ALL_OBJECTS.length)} جرم
+              <ArrowLeft size={15} />
+            </button>
           </div>
 
           <div className="object-grid">
