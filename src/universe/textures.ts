@@ -365,8 +365,8 @@ export function getEarthTextures(maxAnisotropy = 4): EarthTextureSet {
   }
 
   const qTier = getTextureQualityTier();
-  const [w, h] = qTier === 'low' ? [512, 256] : [768, 384];
-  const contOct = qTier === 'low' ? 2 : 3;
+  const [w, h] = qTier === 'low' ? [512, 256] : [1024, 512];
+  const contOct = qTier === 'low' ? 2 : 4;
   const swirlOct = qTier === 'low' ? 2 : 3;
   const trig = buildTrigTables(w, h);
   const [diffCanvas, diffCtx] = makeCanvas(w, h);
@@ -684,51 +684,69 @@ function buildCrateredTextures(
 }
 
 export function getMoonTextures(maxAnisotropy = 4): TexturePair {
-  const [w, h] = texDims(384, 192, 256, 128);
+  const [w, h] = texDims(768, 384, 384, 192);
   return buildCrateredTextures(
     'moon',
     w,
     h,
     404,
-    [92, 92, 96],
-    [166, 165, 162],
-    [224, 222, 218],
-    0.75,
-    isMobileDevice() ? 45 : 65,
+    [82, 82, 88],
+    [164, 163, 159],
+    [228, 226, 222],
+    0.78,
+    isMobileDevice() ? 55 : 85,
     maxAnisotropy
   );
 }
 
 export function getMercuryTextures(maxAnisotropy = 4): TexturePair {
-  const [w, h] = texDims(256, 128, 256, 128);
+  const [w, h] = texDims(768, 384, 384, 192);
   return buildCrateredTextures(
     'mercury',
     w,
     h,
     181,
-    [88, 84, 79],
-    [146, 139, 130],
-    [198, 191, 180],
-    0.25,
-    55,
+    [76, 66, 56],
+    [138, 124, 108],
+    [208, 192, 168],
+    0.42,
+    92,
     maxAnisotropy
   );
 }
 
 export function getCeresTextures(maxAnisotropy = 4): TexturePair {
-  const [w, h] = texDims(256, 128, 256, 128);
-  return buildCrateredTextures(
+  const [w, h] = texDims(768, 384, 384, 192);
+  const pair = buildCrateredTextures(
     'ceres',
     w,
     h,
     233,
-    [76, 76, 79],
-    [122, 120, 118],
-    [172, 170, 166],
-    0.18,
-    38,
+    [54, 58, 66],
+    [104, 110, 118],
+    [176, 182, 192],
+    0.26,
+    64,
     maxAnisotropy
   );
+  // Stamp Dawn's iconic bright white Occator Crater carbonate salt deposits onto diffuse map
+  const canvas = pair.diffuse.image as HTMLCanvasElement;
+  const ctx = canvas.getContext('2d');
+  if (ctx) {
+    const cx = Math.round(canvas.width * 0.48);
+    const cy = Math.round(canvas.height * 0.4);
+    for (const [ox, oy, rad, op] of [[0, 0, canvas.width * 0.018, 0.95], [canvas.width * 0.014, -canvas.height * 0.01, canvas.width * 0.008, 0.75], [-canvas.width * 0.01, canvas.height * 0.012, canvas.width * 0.006, 0.65]] as const) {
+      const g = ctx.createRadialGradient(cx + ox, cy + oy, 0, cx + ox, cy + oy, rad);
+      g.addColorStop(0, `rgba(245, 250, 255, ${op})`);
+      g.addColorStop(1, 'rgba(245, 250, 255, 0)');
+      ctx.fillStyle = g;
+      ctx.beginPath();
+      ctx.arc(cx + ox, cy + oy, rad, 0, Math.PI * 2);
+      ctx.fill();
+    }
+    pair.diffuse.needsUpdate = true;
+  }
+  return pair;
 }
 
 // ---------------------------------------------------------------------------
@@ -740,7 +758,7 @@ export function getMarsTextures(maxAnisotropy = 4): TexturePair {
   const cBump = textureCache.get('mars_bump');
   if (cDiff && cBump) return { diffuse: cDiff, bump: cBump };
 
-  const [w, h] = texDims(384, 192, 256, 128);
+  const [w, h] = texDims(1024, 512, 512, 256);
   const trig = buildTrigTables(w, h);
   const [diffCanvas, diffCtx] = makeCanvas(w, h);
   const [bumpCanvas, bumpCtx] = makeCanvas(w, h);
@@ -754,7 +772,7 @@ export function getMarsTextures(maxAnisotropy = 4): TexturePair {
   const brightDust: readonly [number, number, number] = [218, 142, 92];
   const polarCap: readonly [number, number, number] = [238, 232, 224];
 
-  const craters = buildCraterList(555, isMobileDevice() ? 24 : 36, 0.045, 0.16);
+  const craters = buildCraterList(555, isMobileDevice() ? 32 : 52, 0.04, 0.16);
   const rowCraters: Crater[] = [];
 
   for (let y = 0; y < h; y++) {
@@ -829,7 +847,7 @@ export function getVenusTexture(maxAnisotropy = 4): THREE.CanvasTexture {
   const cached = textureCache.get('venus');
   if (cached) return cached;
 
-  const [w, h] = texDims(256, 128, 256, 128);
+  const [w, h] = texDims(768, 384, 384, 192);
   const trig = buildTrigTables(w, h);
   const [canvas, ctx] = makeCanvas(w, h);
   const img = ctx.createImageData(w, h);
@@ -869,7 +887,7 @@ export function getJupiterTexture(maxAnisotropy = 4): THREE.CanvasTexture {
   const cached = textureCache.get('jupiter');
   if (cached) return cached;
 
-  const [w, h] = texDims(512, 256, 384, 192);
+  const [w, h] = texDims(1024, 512, 512, 256);
   const trig = buildTrigTables(w, h);
   const [canvas, ctx] = makeCanvas(w, h);
   const img = ctx.createImageData(w, h);
@@ -942,21 +960,21 @@ export function getSaturnTexture(maxAnisotropy = 4): THREE.CanvasTexture {
   const cached = textureCache.get('saturn');
   if (cached) return cached;
 
-  const [w, h] = texDims(384, 192, 256, 128);
+  const [w, h] = texDims(1024, 512, 512, 256);
   const trig = buildTrigTables(w, h);
   const [canvas, ctx] = makeCanvas(w, h);
   const img = ctx.createImageData(w, h);
   const d = img.data;
 
   const palette: ReadonlyArray<readonly [number, number, number]> = [
-    [136, 132, 114],
+    [128, 128, 112],
     [194, 178, 138],
     [226, 206, 162],
-    [236, 222, 184],
+    [238, 224, 186],
     [214, 190, 142],
-    [232, 214, 172],
-    [192, 170, 128],
-    [152, 140, 118],
+    [234, 216, 174],
+    [190, 168, 126],
+    [146, 136, 116],
   ];
 
   for (let y = 0; y < h; y++) {
@@ -966,14 +984,16 @@ export function getSaturnTexture(maxAnisotropy = 4): THREE.CanvasTexture {
     for (let x = 0; x < w; x++) {
       const nx = trig.cosTheta[x] * sinPhi;
       const nz = trig.sinTheta[x] * sinPhi;
-      const eddy = fbm3(nx * 3.0, ny * 14.0, nz * 3.0, 809, 2) - 0.5;
-      const latBand = clamp01(0.5 - ny * 0.5 + eddy * 0.032);
+      const eddy = fbm3(nx * 3.2, ny * 16.0, nz * 3.2, 809, 3) - 0.5;
+      const latBand = clamp01(0.5 - ny * 0.5 + eddy * 0.036);
       const pIdx = latBand * (palette.length - 1);
       const i0 = Math.floor(pIdx);
       const i1 = Math.min(palette.length - 1, i0 + 1);
       let col = mixRgb(palette[i0], palette[i1], pIdx - i0);
-      const ripple = Math.sin(ny * 42 + eddy * 2.5) * 0.04;
-      col = [col[0] * (1 + ripple), col[1] * (1 + ripple), col[2] * (1 + ripple)];
+      const ripple = Math.sin(ny * 48 + eddy * 2.8) * 0.048;
+      // Subtle cool bluish-teal polar hexagon band
+      const polar = smoothstep(0.84, 0.96, Math.abs(ny));
+      col = mixRgb([col[0] * (1 + ripple), col[1] * (1 + ripple), col[2] * (1 + ripple)], [128, 148, 152], polar * 0.45);
       const idx = rowOff + x * 4;
       d[idx] = Math.min(255, Math.max(0, col[0]));
       d[idx + 1] = Math.min(255, Math.max(0, col[1]));
@@ -992,17 +1012,17 @@ export function getSaturnRingTexture(maxAnisotropy = 4): THREE.CanvasTexture {
   const cached = textureCache.get('saturn_ring');
   if (cached) return cached;
 
-  const [w, h] = texDims(1024, 16, 512, 8);
+  const [w, h] = texDims(2048, 16, 1024, 8);
   const [canvas, ctx] = makeCanvas(w, h);
   const img = ctx.createImageData(w, h);
   const d = img.data;
 
   for (let x = 0; x < w; x++) {
     const t = x / (w - 1);
-    const fine1 = Math.sin(t * 280) * 0.5 + 0.5;
-    const fine2 = Math.sin(t * 620 + 1.4) * 0.5 + 0.5;
-    const fine3 = Math.cos(t * 140 + 0.8) * 0.5 + 0.5;
-    const ringlet = 0.72 + fine1 * 0.16 + fine2 * 0.08 + fine3 * 0.08;
+    const fine1 = Math.sin(t * 320) * 0.5 + 0.5;
+    const fine2 = Math.sin(t * 780 + 1.4) * 0.5 + 0.5;
+    const fine3 = Math.cos(t * 155 + 0.8) * 0.5 + 0.5;
+    const ringlet = 0.7 + fine1 * 0.17 + fine2 * 0.1 + fine3 * 0.08;
 
     let alpha = 0;
     let col: readonly [number, number, number] = [208, 190, 152];
@@ -1016,21 +1036,21 @@ export function getSaturnRingTexture(maxAnisotropy = 4): THREE.CanvasTexture {
       col = mixRgb([152, 140, 120], [186, 168, 136], ct);
     } else if (t < 0.585) {
       const bt = (t - 0.24) / 0.345;
-      alpha = (0.76 + Math.sin(bt * Math.PI) * 0.18) * ringlet;
-      col = mixRgb([214, 192, 146], [242, 228, 194], 0.4 + fine3 * 0.4 + Math.sin(bt * 9) * 0.15);
+      alpha = (0.78 + Math.sin(bt * Math.PI) * 0.18) * ringlet;
+      col = mixRgb([214, 192, 146], [244, 232, 198], 0.4 + fine3 * 0.4 + Math.sin(bt * 11) * 0.15);
     } else if (t < 0.652) {
       const edge = Math.min(smoothstep(0.585, 0.594, t), smoothstep(0.652, 0.642, t));
       alpha = (1 - edge) * 0.24 + 0.025;
       col = [110, 102, 92];
     } else if (t < 0.915) {
       const at = (t - 0.652) / 0.263;
-      const encke = t > 0.852 && t < 0.869 ? 0.08 : 1.0;
+      const encke = t > 0.852 && t < 0.869 ? 0.06 : 1.0;
       alpha = (0.58 + (1 - at * 0.28) * 0.18) * ringlet * encke;
       col = mixRgb([224, 210, 180], [190, 178, 154], at * 0.65);
     } else if (t > 0.945 && t < 0.968) {
       const ft = Math.sin(((t - 0.945) / 0.023) * Math.PI);
-      alpha = ft * 0.34;
-      col = [228, 218, 198];
+      alpha = ft * 0.36;
+      col = [232, 222, 202];
     }
 
     const r = Math.min(255, Math.max(0, Math.round(col[0])));
@@ -1057,15 +1077,15 @@ export function getUranusTexture(maxAnisotropy = 4): THREE.CanvasTexture {
   const cached = textureCache.get('uranus');
   if (cached) return cached;
 
-  const [w, h] = texDims(256, 128, 256, 128);
+  const [w, h] = texDims(768, 384, 384, 192);
   const trig = buildTrigTables(w, h);
   const [canvas, ctx] = makeCanvas(w, h);
   const img = ctx.createImageData(w, h);
   const d = img.data;
 
-  const pole: readonly [number, number, number] = [184, 224, 228];
-  const mid: readonly [number, number, number] = [142, 202, 212];
-  const bandDeep: readonly [number, number, number] = [116, 178, 196];
+  const pole: readonly [number, number, number] = [194, 232, 236];
+  const mid: readonly [number, number, number] = [138, 204, 214];
+  const bandDeep: readonly [number, number, number] = [108, 174, 194];
 
   for (let y = 0; y < h; y++) {
     const sinPhi = trig.sinPhi[y];
@@ -1075,8 +1095,8 @@ export function getUranusTexture(maxAnisotropy = 4): THREE.CanvasTexture {
     for (let x = 0; x < w; x++) {
       const nx = trig.cosTheta[x] * sinPhi;
       const nz = trig.sinTheta[x] * sinPhi;
-      const haze = fbm3(nx * 2.4, ny * 6.0, nz * 2.4, 907, 2) - 0.5;
-      let col = mixRgb(bandDeep, mid, Math.sin(ny * 8 + haze * 1.4) * 0.5 + 0.5);
+      const haze = fbm3(nx * 2.8, ny * 7.5, nz * 2.8, 907, 3) - 0.5;
+      let col = mixRgb(bandDeep, mid, Math.sin(ny * 9 + haze * 1.6) * 0.5 + 0.5);
       col = mixRgb(col, pole, poleAmt);
       const idx = rowOff + x * 4;
       d[idx] = col[0];
@@ -1096,39 +1116,39 @@ export function getNeptuneTexture(maxAnisotropy = 4): THREE.CanvasTexture {
   const cached = textureCache.get('neptune');
   if (cached) return cached;
 
-  const [w, h] = texDims(384, 192, 256, 128);
+  const [w, h] = texDims(768, 384, 384, 192);
   const trig = buildTrigTables(w, h);
   const [canvas, ctx] = makeCanvas(w, h);
   const img = ctx.createImageData(w, h);
   const d = img.data;
 
-  const deep: readonly [number, number, number] = [34, 68, 152];
-  const cobalt: readonly [number, number, number] = [58, 108, 204];
-  const cirrus: readonly [number, number, number] = [194, 218, 244];
+  const deep: readonly [number, number, number] = [28, 62, 148];
+  const cobalt: readonly [number, number, number] = [56, 112, 212];
+  const cirrus: readonly [number, number, number] = [208, 228, 250];
   const [spotX, spotY, spotZ] = latLonVec(-18, 45);
 
   for (let y = 0; y < h; y++) {
     const sinPhi = trig.sinPhi[y];
     const ny = trig.cosPhi[y];
     const dySpot = (ny - spotY) * 1.9;
-    const nearSpot = Math.abs(dySpot) < 0.2;
+    const nearSpot = Math.abs(dySpot) < 0.22;
     const rowOff = y * w * 4;
     for (let x = 0; x < w; x++) {
       const nx = trig.cosTheta[x] * sinPhi;
       const nz = trig.sinTheta[x] * sinPhi;
-      const eddy = fbm3(nx * 4.2, ny * 14.0, nz * 4.2, 977, 3) - 0.5;
-      const band = Math.sin((ny * 12 + eddy * 2.2) * Math.PI) * 0.5 + 0.5;
+      const eddy = fbm3(nx * 4.5, ny * 15.0, nz * 4.5, 977, 3) - 0.5;
+      const band = Math.sin((ny * 13 + eddy * 2.4) * Math.PI) * 0.5 + 0.5;
       let col = mixRgb(deep, cobalt, band);
 
-      const streak = smoothstep(0.68, 0.88, fbm3(nx * 3.0 + eddy, ny * 20.0, nz * 3.0, 991, 2));
-      if (streak > 0) col = mixRgb(col, cirrus, streak * 0.62);
+      const streak = smoothstep(0.65, 0.86, fbm3(nx * 3.2 + eddy, ny * 22.0, nz * 3.2, 991, 3));
+      if (streak > 0) col = mixRgb(col, cirrus, streak * 0.7);
 
       if (nearSpot) {
         const dx = (nx - spotX) * 0.8;
         const dz = (nz - spotZ) * 0.8;
         const sd2 = dx * dx + dySpot * dySpot + dz * dz;
-        if (sd2 < 0.04) {
-          col = mixRgb(col, [20, 40, 102], smoothstep(0.2, 0.05, Math.sqrt(sd2)) * 0.72);
+        if (sd2 < 0.044) {
+          col = mixRgb(col, [16, 34, 96], smoothstep(0.21, 0.05, Math.sqrt(sd2)) * 0.78);
         }
       }
 
@@ -1151,7 +1171,7 @@ export function getPlutoTexture(maxAnisotropy = 4): TexturePair {
   const cBump = textureCache.get('pluto_bump');
   if (cDiff && cBump) return { diffuse: cDiff, bump: cBump };
 
-  const [w, h] = texDims(384, 192, 256, 128);
+  const [w, h] = texDims(768, 384, 384, 192);
   const trig = buildTrigTables(w, h);
   const [diffCanvas, diffCtx] = makeCanvas(w, h);
   const [bumpCanvas, bumpCtx] = makeCanvas(w, h);
@@ -1160,9 +1180,9 @@ export function getPlutoTexture(maxAnisotropy = 4): TexturePair {
   const dData = diffImg.data;
   const bData = bumpImg.data;
 
-  const tholin: readonly [number, number, number] = [122, 78, 60];
-  const tan: readonly [number, number, number] = [188, 162, 138];
-  const heartIce: readonly [number, number, number] = [232, 224, 212];
+  const tholin: readonly [number, number, number] = [118, 72, 54];
+  const tan: readonly [number, number, number] = [192, 166, 140];
+  const heartIce: readonly [number, number, number] = [238, 230, 218];
 
   const [l1x, l1y, l1z] = latLonVec(16, -26);
   const [l2x, l2y, l2z] = latLonVec(14, -8);
@@ -1174,14 +1194,15 @@ export function getPlutoTexture(maxAnisotropy = 4): TexturePair {
     for (let x = 0; x < w; x++) {
       const nx = trig.cosTheta[x] * sinPhi;
       const nz = trig.sinTheta[x] * sinPhi;
-      const n = fbm3(nx * 3.8, ny * 3.8, nz * 3.8, 1117, 3);
+      const n = fbm3(nx * 4.2, ny * 4.2, nz * 4.2, 1117, 4);
+      const ridge = ridged3(nx * 9.5, ny * 9.5, nz * 9.5, 1201, 2);
       const d1 = Math.hypot((nx - l1x) * 0.9, (ny - l1y) * 0.72, (nz - l1z) * 0.9);
       const d2 = Math.hypot((nx - l2x) * 0.95, (ny - l2y) * 0.76, (nz - l2z) * 0.95);
       const heart = Math.max(smoothstep(0.28, 0.14, d1 + (n - 0.5) * 0.08), smoothstep(0.25, 0.12, d2 + (n - 0.5) * 0.08));
 
-      let col = mixRgb(tholin, tan, smoothstep(0.28, 0.72, n + ny * 0.15));
-      const cthulhu = smoothstep(0.28, 0.0, Math.abs(ny + 0.12)) * smoothstep(0.55, 0.3, n);
-      col = mixRgb(col, [78, 48, 38], cthulhu * 0.75 * (1 - heart));
+      let col = mixRgb(tholin, tan, smoothstep(0.26, 0.72, n + ny * 0.14 + (ridge - 0.5) * 0.18));
+      const cthulhu = smoothstep(0.28, 0.0, Math.abs(ny + 0.12)) * smoothstep(0.55, 0.28, n);
+      col = mixRgb(col, [70, 42, 34], cthulhu * 0.8 * (1 - heart));
       if (heart > 0) col = mixRgb(col, heartIce, heart * 0.96);
 
       const idx = rowOff + x * 4;
@@ -1190,8 +1211,8 @@ export function getPlutoTexture(maxAnisotropy = 4): TexturePair {
       dData[idx + 2] = col[2];
       dData[idx + 3] = 255;
 
-      const bVal = Math.round(lerp(115 + n * 85, 138, heart));
-      bData[idx] = bData[idx + 1] = bData[idx + 2] = bVal;
+      const bVal = Math.round(lerp(108 + n * 78 + ridge * 32, 140, heart));
+      bData[idx] = bData[idx + 1] = bData[idx + 2] = Math.min(255, bVal);
       bData[idx + 3] = 255;
     }
   }
@@ -1206,7 +1227,7 @@ export function getPlutoTexture(maxAnisotropy = 4): TexturePair {
 }
 
 // ---------------------------------------------------------------------------
-// Exoplanet Procedural Maps (Ocean, Lava, Banded Gas/Ice Giants)
+// Exoplanet Procedural Maps (Unique Biomes: Eyeball Ice, Red-Dwarf Rust, Lava, Glass-Storm!)
 // ---------------------------------------------------------------------------
 
 export function getOceanExoTextures(id: string, colorHex: string, maxAnisotropy = 4): TexturePair & { clouds: THREE.CanvasTexture } {
@@ -1217,7 +1238,7 @@ export function getOceanExoTextures(id: string, colorHex: string, maxAnisotropy 
   if (cDiff && cBump && cCloud) return { diffuse: cDiff, bump: cBump, clouds: cCloud };
 
   const seed = hashString(id);
-  const [w, h] = texDims(256, 128, 256, 128);
+  const [w, h] = texDims(768, 384, 384, 192);
   const trig = buildTrigTables(w, h);
   const [diffCanvas, diffCtx] = makeCanvas(w, h);
   const [bumpCanvas, bumpCtx] = makeCanvas(w, h);
@@ -1229,12 +1250,36 @@ export function getOceanExoTextures(id: string, colorHex: string, maxAnisotropy 
   const bData = bumpImg.data;
   const clData = cloudImg.data;
 
+  const isProxima = id === 'proxima-b';
+  const isKepler186 = id === 'kepler-186f';
+  const isKepler452 = id === 'kepler-452b';
+  const isTrappist = id === 'trappist-1e';
+
   const tint = hexToRgb(colorHex);
-  const oceanDeep = mixRgb([8, 28, 56], tint, 0.25);
-  const oceanMid = mixRgb([20, 74, 118], tint, 0.42);
-  const landTint: readonly [number, number, number] = [66, 98, 72];
-  const shelf = mixRgb([46, 134, 152], tint, 0.4);
-  const ice: readonly [number, number, number] = [220, 232, 240];
+  const oceanDeep = isKepler186
+    ? ([12, 34, 52] as const)
+    : isKepler452
+    ? ([8, 44, 78] as const)
+    : mixRgb([8, 28, 62], tint, 0.25);
+  const oceanMid = isKepler186
+    ? ([26, 86, 108] as const)
+    : isKepler452
+    ? ([18, 106, 152] as const)
+    : mixRgb([20, 76, 128], tint, 0.42);
+  const landLow: readonly [number, number, number] = isKepler186
+    ? [128, 52, 46] // crimson-burgundy exotic red-dwarf flora
+    : isKepler452
+    ? [88, 114, 52] // warm golden-olive older Earth flora
+    : isTrappist
+    ? [56, 78, 72] // slate-emerald archipelagos
+    : [76, 98, 74];
+  const landHigh: readonly [number, number, number] = isKepler186
+    ? [184, 114, 72]
+    : isKepler452
+    ? [176, 146, 84]
+    : [132, 120, 104];
+  const shelf = isKepler452 ? ([46, 166, 178] as const) : mixRgb([46, 134, 156], tint, 0.36);
+  const ice: readonly [number, number, number] = isProxima ? [202, 224, 240] : [222, 234, 244];
 
   for (let y = 0; y < h; y++) {
     const sinPhi = trig.sinPhi[y];
@@ -1244,20 +1289,42 @@ export function getOceanExoTextures(id: string, colorHex: string, maxAnisotropy 
     for (let x = 0; x < w; x++) {
       const nx = trig.cosTheta[x] * sinPhi;
       const nz = trig.sinTheta[x] * sinPhi;
-      const n = fbm3(nx * 3.2, ny * 3.2, nz * 3.2, seed, 3);
-      const detail = ridged3(nx * 7.4, ny * 7.4, nz * 7.4, seed + 23, 2);
-      const elev = n - 0.56;
+      const n = fbm3(nx * (isTrappist ? 4.2 : 3.2), ny * (isTrappist ? 4.2 : 3.2), nz * (isTrappist ? 4.2 : 3.2), seed, 4);
+      const detail = ridged3(nx * 8.6, ny * 8.6, nz * 8.6, seed + 23, 3);
+      const landThresh = isTrappist ? 0.62 : isKepler452 ? 0.5 : 0.55;
+      const elev = n - landThresh;
 
       let col: readonly [number, number, number];
-      let bVal = 118;
-      if (elev <= 0) {
-        col = mixRgb(oceanMid, oceanDeep, smoothstep(0.0, 0.35, -elev));
-        col = mixRgb(col, shelf, smoothstep(0.06, 0.0, -elev) * 0.65);
-        if (absLat > 0.72) col = mixRgb(col, ice, smoothstep(0.8, 0.94, absLat + (n - 0.5) * 0.1));
+      let bVal = 116;
+
+      if (isProxima) {
+        // Tidally locked "Eyeball Earth": open sunlit warm ocean eye centered at +X, frozen ice shell around night hemisphere!
+        const subSolar = nx; // +1 sunlit, -1 frozen night
+        const iceEdge = smoothstep(0.32, -0.05, subSolar + (n - 0.5) * 0.32);
+        if (elev <= 0) {
+          col = mixRgb([12, 46, 78], [28, 108, 146], smoothstep(-0.32, 0.0, elev));
+          col = mixRgb(col, [58, 156, 178], smoothstep(0.05, 0.0, -elev) * 0.55);
+        } else {
+          col = mixRgb([126, 86, 62], [174, 128, 92], smoothstep(0.05, 0.28, elev + detail * 0.14));
+          bVal = Math.min(255, Math.round(134 + elev * 250 + detail * 42));
+        }
+        // Subtle glacier terminator cracking into pale icy pink-blue twilight
+        const crack = smoothstep(0.58, 0.85, detail) * 0.28;
+        col = mixRgb(col, mixRgb(ice, [176, 198, 224], crack), iceEdge * 0.94);
       } else {
-        col = mixRgb(landTint, [122, 114, 96], smoothstep(0.12, 0.32, elev + detail * 0.12));
-        if (absLat > 0.7) col = mixRgb(col, ice, smoothstep(0.72, 0.9, absLat));
-        bVal = Math.min(255, Math.round(132 + elev * 260 + detail * 40));
+        if (elev <= 0) {
+          col = mixRgb(oceanMid, oceanDeep, smoothstep(0.0, 0.34, -elev));
+          col = mixRgb(col, shelf, smoothstep(0.055, 0.0, -elev) * 0.72);
+          if (absLat > (isTrappist ? 0.56 : 0.72)) {
+            col = mixRgb(col, ice, smoothstep(isTrappist ? 0.62 : 0.78, 0.92, absLat + (n - 0.5) * 0.12));
+          }
+        } else {
+          col = mixRgb(landLow, landHigh, smoothstep(0.08, 0.28, elev + detail * 0.16));
+          if (absLat > (isTrappist ? 0.54 : 0.7)) {
+            col = mixRgb(col, ice, smoothstep(isTrappist ? 0.6 : 0.74, 0.9, absLat + (detail - 0.5) * 0.08));
+          }
+          bVal = Math.min(255, Math.round(134 + elev * 280 + detail * 46));
+        }
       }
 
       const idx = rowOff + x * 4;
@@ -1269,12 +1336,19 @@ export function getOceanExoTextures(id: string, colorHex: string, maxAnisotropy 
       bData[idx] = bData[idx + 1] = bData[idx + 2] = bVal;
       bData[idx + 3] = 255;
 
-      const cn = fbm3(nx * 3.1 + 2, ny * 5.2, nz * 3.1, seed + 131, 2);
-      const cw = smoothstep(0.52, 0.8, cn);
-      clData[idx] = 238;
-      clData[idx + 1] = 244;
-      clData[idx + 2] = 250;
-      clData[idx + 3] = Math.round(cw * 180);
+      const cn = fbm3(nx * 3.4 + 2, ny * 5.6, nz * 3.4, seed + 131, 3);
+      const cw = smoothstep(isProxima ? 0.48 : 0.53, 0.8, cn);
+      if (isProxima) {
+        // Warm peach-cream cloud swirls near the subsolar eye
+        clData[idx] = 248;
+        clData[idx + 1] = 224;
+        clData[idx + 2] = 212;
+      } else {
+        clData[idx] = 240;
+        clData[idx + 1] = 246;
+        clData[idx + 2] = 252;
+      }
+      clData[idx + 3] = Math.round(cw * 188);
     }
   }
 
@@ -1298,7 +1372,7 @@ export function getLavaExoTextures(id: string, colorHex: string, maxAnisotropy =
   if (cDiff && cEm && cBump) return { diffuse: cDiff, emissive: cEm, bump: cBump };
 
   const seed = hashString(id);
-  const [w, h] = texDims(256, 128, 256, 128);
+  const [w, h] = texDims(768, 384, 384, 192);
   const trig = buildTrigTables(w, h);
   const [diffCanvas, diffCtx] = makeCanvas(w, h);
   const [emCanvas, emCtx] = makeCanvas(w, h);
@@ -1310,11 +1384,12 @@ export function getLavaExoTextures(id: string, colorHex: string, maxAnisotropy =
   const eData = emImg.data;
   const bData = bumpImg.data;
 
+  const isWasp = id === 'wasp-121b';
   const baseTint = hexToRgb(colorHex);
-  const basalt: readonly [number, number, number] = [34, 28, 26];
-  const ash: readonly [number, number, number] = [74, 58, 52];
-  const magmaHot = mixRgb([255, 214, 118], [255, 130, 44], 0.25);
-  const magmaMid = mixRgb([238, 92, 24], baseTint, 0.3);
+  const basalt: readonly [number, number, number] = isWasp ? [42, 22, 54] : [26, 22, 24];
+  const ash: readonly [number, number, number] = isWasp ? [96, 44, 72] : [68, 56, 54];
+  const magmaHot = isWasp ? ([255, 228, 152] as const) : mixRgb([255, 224, 128], [255, 146, 48], 0.22);
+  const magmaMid = isWasp ? ([236, 78, 92] as const) : mixRgb([242, 96, 28], baseTint, 0.26);
 
   for (let y = 0; y < h; y++) {
     const sinPhi = trig.sinPhi[y];
@@ -1323,13 +1398,25 @@ export function getLavaExoTextures(id: string, colorHex: string, maxAnisotropy =
     for (let x = 0; x < w; x++) {
       const nx = trig.cosTheta[x] * sinPhi;
       const nz = trig.sinTheta[x] * sinPhi;
-      const ridge = ridged3(nx * 5.2, ny * 5.2, nz * 5.2, seed, 3);
-      const plate = fbm3(nx * 3.0 + 3, ny * 3.0, nz * 3.0 - 2, seed + 61, 2);
-      const crack = smoothstep(0.66, 0.9, ridge + (plate - 0.5) * 0.25);
+      const ridge = ridged3(nx * 5.6, ny * (isWasp ? 11.0 : 5.6), nz * 5.6, seed, 4);
+      const plate = fbm3(nx * 3.2 + 3, ny * (isWasp ? 8.0 : 3.2), nz * 3.2 - 2, seed + 61, 3);
+
+      let crack: number;
+      if (isWasp) {
+        // Ultra-hot glowing gas bands with searing subsolar incandescent eye facing the star!
+        const hotHem = smoothstep(-0.35, 0.65, nx);
+        const band = Math.sin((ny * 11 + plate * 3.2) * Math.PI) * 0.5 + 0.5;
+        crack = clamp01(hotHem * (0.48 + band * 0.45) + smoothstep(0.55, 0.9, ridge) * 0.35);
+      } else {
+        // 55 Cancri e: tidally locked molten ocean hemisphere + diamond-carbon fractured night crust
+        const dayLava = smoothstep(0.05, 0.55, nx + (plate - 0.5) * 0.32);
+        const vein = smoothstep(0.62, 0.9, ridge + (plate - 0.5) * 0.26);
+        crack = clamp01(Math.max(vein, dayLava * (0.65 + plate * 0.35)));
+      }
 
       const crustCol = mixRgb(basalt, ash, plate);
-      const lavaCol = mixRgb(magmaMid, magmaHot, smoothstep(0.35, 0.9, crack));
-      const diffCol = mixRgb(crustCol, lavaCol, crack * 0.85);
+      const lavaCol = mixRgb(magmaMid, magmaHot, smoothstep(0.32, 0.88, crack));
+      const diffCol = mixRgb(crustCol, lavaCol, crack * 0.88);
 
       const idx = rowOff + x * 4;
       dData[idx] = diffCol[0];
@@ -1342,7 +1429,7 @@ export function getLavaExoTextures(id: string, colorHex: string, maxAnisotropy =
       eData[idx + 2] = Math.round(lavaCol[2] * crack);
       eData[idx + 3] = 255;
 
-      const bVal = Math.round(lerp(185, 80, crack));
+      const bVal = Math.round(lerp(195, 76, crack));
       bData[idx] = bData[idx + 1] = bData[idx + 2] = bVal;
       bData[idx + 3] = 255;
     }
@@ -1371,15 +1458,24 @@ export function getBandedExoTexture(
   if (cached) return cached;
 
   const seed = hashString(id);
-  const [w, h] = texDims(256, 128, 256, 128);
+  const [w, h] = texDims(768, 384, 384, 192);
   const trig = buildTrigTables(w, h);
   const [canvas, ctx] = makeCanvas(w, h);
   const img = ctx.createImageData(w, h);
   const d = img.data;
 
-  const c1 = hexToRgb(primaryHex);
-  const c2 = secondaryHex ? hexToRgb(secondaryHex) : mixRgb(c1, [240, 224, 198], 0.48);
-  const c3 = mixRgb(c1, [28, 30, 38], 0.42);
+  const isCobaltGlass = id === 'hd-189733b';
+  const is51Peg = id === '51-pegasi-b';
+
+  const c1 = isCobaltGlass ? ([28, 76, 178] as const) : is51Peg ? ([194, 114, 58] as const) : hexToRgb(primaryHex);
+  const c2 = isCobaltGlass
+    ? ([206, 232, 255] as const)
+    : is51Peg
+    ? ([246, 212, 148] as const)
+    : secondaryHex
+    ? hexToRgb(secondaryHex)
+    : mixRgb(c1, [240, 224, 198], 0.48);
+  const c3 = isCobaltGlass ? ([12, 28, 86] as const) : is51Peg ? ([102, 46, 28] as const) : mixRgb(c1, [28, 30, 38], 0.42);
 
   for (let y = 0; y < h; y++) {
     const sinPhi = trig.sinPhi[y];
@@ -1388,10 +1484,17 @@ export function getBandedExoTexture(
     for (let x = 0; x < w; x++) {
       const nx = trig.cosTheta[x] * sinPhi;
       const nz = trig.sinTheta[x] * sinPhi;
-      const eddy = fbm3(nx * 4.5, ny * 16.0, nz * 4.5, seed, 3) - 0.5;
-      const wave = Math.sin((ny * 13 + eddy * 3.1) * Math.PI) * 0.5 + 0.5;
+      const eddy = fbm3(nx * 4.8, ny * 17.0, nz * 4.8, seed, 4) - 0.5;
+      const wave = Math.sin((ny * (isCobaltGlass ? 15 : 13) + eddy * (isCobaltGlass ? 4.2 : 3.2)) * Math.PI) * 0.5 + 0.5;
       let col = mixRgb(c3, c1, smoothstep(0.05, 0.55, wave));
-      col = mixRgb(col, c2, smoothstep(0.5, 0.95, wave));
+      if (isCobaltGlass) {
+        // Dramatic horizontal icy silicate glass-rain storm streaks!
+        const glassStreak = smoothstep(0.62, 0.88, fbm3(nx * 2.8 + eddy * 1.4, ny * 24.0, nz * 2.8, seed + 77, 3));
+        col = mixRgb(col, [92, 162, 240], smoothstep(0.45, 0.9, wave) * 0.65);
+        col = mixRgb(col, c2, glassStreak * 0.78);
+      } else {
+        col = mixRgb(col, c2, smoothstep(0.5, 0.94, wave));
+      }
       const idx = rowOff + x * 4;
       d[idx] = col[0];
       d[idx + 1] = col[1];
@@ -1437,12 +1540,13 @@ export function getNebulaPuffTexture(): THREE.CanvasTexture {
   const cached = textureCache.get('nebula_puff');
   if (cached) return cached;
 
-  const size = 128;
+  const tier = getTextureQualityTier();
+  const size = tier === 'low' ? 128 : 256;
   const [canvas, ctx] = makeCanvas(size, size);
   const img = ctx.createImageData(size, size);
   const d = img.data;
   const half = size / 2;
-  const octaves = isMobileDevice() ? 2 : 3;
+  const octaves = tier === 'low' ? 2 : 4;
 
   for (let y = 0; y < size; y++) {
     const dy = (y - half) / half;
@@ -1458,12 +1562,26 @@ export function getNebulaPuffTexture(): THREE.CanvasTexture {
         continue;
       }
       const r = Math.sqrt(r2);
-      const falloff = Math.pow(1 - r, 2.3);
-      const wisp = fbm3(dx * 2.3 + 4.1, dy * 2.3 - 1.7, 1.3, 1423, octaves);
-      const alpha = clamp01(falloff * (0.45 + wisp * 0.85));
-      d[idx] = 255;
-      d[idx + 1] = 252;
-      d[idx + 2] = 248;
+      // Domain-warped FBM yields velvety Hubble/JWST lacy gas edges with zero circular rim
+      const warpX = fbm3(dx * 1.9 + 2.4, dy * 1.9 - 1.3, 0.7, 1423, 2) - 0.5;
+      const warpY = fbm3(dx * 1.9 - 3.1, dy * 1.9 + 2.8, 1.9, 1789, 2) - 0.5;
+      const wisp = fbm3(
+        dx * 2.55 + warpX * 1.35 + 4.1,
+        dy * 2.55 + warpY * 1.35 - 1.7,
+        1.3,
+        2111,
+        octaves
+      );
+      const ridge = ridged3(dx * 2.1 + warpX * 0.8, dy * 2.1 + warpY * 0.8, 0.5, 3301, Math.min(octaves, 3));
+      const falloff = Math.pow(1 - r, 2.05);
+      const smoothEdge = smoothstep(1.0, 0.25, r);
+      const density = falloff * smoothEdge * (0.28 + wisp * 0.82 + ridge * 0.38);
+      const alpha = clamp01(density);
+      // Slight warm-bright density modulation inside wisps
+      const lum = clamp01(0.84 + ridge * 0.24);
+      d[idx] = Math.round(255 * lum);
+      d[idx + 1] = Math.round(252 * lum);
+      d[idx + 2] = Math.round(248 * lum);
       d[idx + 3] = Math.round(alpha * 255);
     }
   }
@@ -1471,6 +1589,96 @@ export function getNebulaPuffTexture(): THREE.CanvasTexture {
   ctx.putImageData(img, 0, 0);
   const tex = configureTexture(canvas, true, 1, THREE.ClampToEdgeWrapping, THREE.ClampToEdgeWrapping);
   textureCache.set('nebula_puff', tex);
+  return tex;
+}
+
+export function getNebulaFilamentTexture(): THREE.CanvasTexture {
+  const cached = textureCache.get('nebula_filament');
+  if (cached) return cached;
+
+  const tier = getTextureQualityTier();
+  const size = tier === 'low' ? 128 : 256;
+  const [canvas, ctx] = makeCanvas(size, size);
+  const img = ctx.createImageData(size, size);
+  const d = img.data;
+  const half = size / 2;
+  const octaves = tier === 'low' ? 2 : 3;
+
+  for (let y = 0; y < size; y++) {
+    const dy = (y - half) / half;
+    const rowOff = y * size * 4;
+    for (let x = 0; x < size; x++) {
+      const dx = (x - half) / half;
+      // Elongated ribbon envelope pinched at ends
+      const ex = dx * 0.96;
+      const ey = dy * 2.15;
+      const r2 = ex * ex + ey * ey;
+      const idx = rowOff + x * 4;
+      if (r2 >= 1.15) {
+        d[idx] = d[idx + 1] = d[idx + 2] = 0;
+        d[idx + 3] = 0;
+        continue;
+      }
+      const bend = Math.sin(dx * 3.1) * 0.14;
+      const bandDist = Math.abs(dy - bend);
+      const streak = Math.exp(-bandDist * bandDist * 14.0);
+      const warp = fbm3(dx * 3.2 + 1.4, dy * 4.5 - 2.1, 0.9, 5501, octaves);
+      const ridge = ridged3(dx * 2.6, dy * 3.6 + warp * 0.9, 1.7, 6103, octaves);
+      const endFade = smoothstep(1.0, 0.18, Math.abs(dx));
+      const sideFade = smoothstep(1.0, 0.15, Math.abs(dy));
+      const alpha = clamp01(streak * endFade * sideFade * (0.42 + ridge * 0.95) * (0.65 + warp * 0.55));
+      d[idx] = 255;
+      d[idx + 1] = 253;
+      d[idx + 2] = 250;
+      d[idx + 3] = Math.round(alpha * 255);
+    }
+  }
+
+  ctx.putImageData(img, 0, 0);
+  const tex = configureTexture(canvas, true, 1, THREE.ClampToEdgeWrapping, THREE.ClampToEdgeWrapping);
+  textureCache.set('nebula_filament', tex);
+  return tex;
+}
+
+export function getStarSparkleTexture(): THREE.CanvasTexture {
+  const cached = textureCache.get('star_sparkle');
+  if (cached) return cached;
+
+  const size = 96;
+  const [canvas, ctx] = makeCanvas(size, size);
+  const half = size / 2;
+  const grad = ctx.createRadialGradient(half, half, 0, half, half, half * 0.72);
+  grad.addColorStop(0.0, 'rgba(255, 255, 255, 1.0)');
+  grad.addColorStop(0.14, 'rgba(255, 252, 244, 0.92)');
+  grad.addColorStop(0.36, 'rgba(220, 238, 255, 0.28)');
+  grad.addColorStop(1.0, 'rgba(220, 238, 255, 0.0)');
+  ctx.fillStyle = grad;
+  ctx.fillRect(0, 0, size, size);
+
+  // Delicate 4-ray optical diffraction spikes (plus subtle diagonal fainter rays)
+  ctx.save();
+  ctx.translate(half, half);
+  const drawSpike = (angle: number, len: number, width: number, alpha: number) => {
+    ctx.save();
+    ctx.rotate(angle);
+    const g = ctx.createLinearGradient(-len, 0, len, 0);
+    g.addColorStop(0.0, 'rgba(255,255,255,0)');
+    g.addColorStop(0.45, `rgba(245,250,255,${alpha})`);
+    g.addColorStop(0.5, `rgba(255,255,255,${Math.min(1, alpha * 1.4)})`);
+    g.addColorStop(0.55, `rgba(245,250,255,${alpha})`);
+    g.addColorStop(1.0, 'rgba(255,255,255,0)');
+    ctx.fillStyle = g;
+    ctx.fillRect(-len, -width / 2, len * 2, width);
+    ctx.restore();
+  };
+  drawSpike(0, half * 0.96, 2.0, 0.65);
+  drawSpike(Math.PI / 2, half * 0.96, 2.0, 0.65);
+  drawSpike(Math.PI / 4, half * 0.56, 1.3, 0.28);
+  drawSpike(-Math.PI / 4, half * 0.56, 1.3, 0.28);
+  ctx.restore();
+
+  const tex = configureTexture(canvas, true, 1, THREE.ClampToEdgeWrapping, THREE.ClampToEdgeWrapping);
+  textureCache.set('star_sparkle', tex);
   return tex;
 }
 

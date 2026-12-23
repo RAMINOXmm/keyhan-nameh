@@ -11,6 +11,12 @@ export interface SourceLink {
   url: string;
 }
 
+export interface ObjectSections {
+  structure: string;
+  upClose: string;
+  observation: string;
+}
+
 export interface CosmicObject {
   id: string;
   name: string;
@@ -53,11 +59,12 @@ export interface CosmicObject {
     stage: string;
     fate: string;
   };
+  sections?: ObjectSections;
   specialNote?: {
     title: string;
     value: string;
   };
-  facts: [string, string, string];
+  facts: string[];
   sources: SourceLink[];
 }
 

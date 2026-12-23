@@ -5,8 +5,10 @@ import {
   ChevronRight,
   Compass,
   ExternalLink,
+  Eye,
   Flame,
   Info,
+  Layers,
   Orbit,
   Ruler,
   Sparkles,
@@ -199,63 +201,88 @@ export function ObjectDetail({
       </div>
 
       {activeTab === 'overview' && (
-        <div className="detail-tab-grid">
-          <section className="panel">
-            <h2 className="panel-title">
-              <Compass size={17} />
-              مشخصات اصلی علمی
-            </h2>
-            <div className="spec-grid">
-              <div className="spec-cell">
-                <span className="spec-label">جرم</span>
-                <span className="spec-value">{object.specs.mass}</span>
+        <div style={{ display: 'flex', flexDirection: 'column', gap: 18 }}>
+          <div className="detail-tab-grid">
+            <section className="panel">
+              <h2 className="panel-title">
+                <Compass size={17} />
+                مشخصات اصلی علمی
+              </h2>
+              <div className="spec-grid">
+                <div className="spec-cell">
+                  <span className="spec-label">جرم</span>
+                  <span className="spec-value">{object.specs.mass}</span>
+                </div>
+                <div className="spec-cell">
+                  <span className="spec-label">شعاع / ابعاد</span>
+                  <span className="spec-value">{object.specs.radius}</span>
+                </div>
+                <div className="spec-cell">
+                  <span className="spec-label">سن / دوره زمانی</span>
+                  <span className="spec-value">{object.specs.age}</span>
+                </div>
+                <div className="spec-cell">
+                  <span className="spec-label">وضعیت علمی</span>
+                  <span
+                    className="spec-value"
+                    style={{
+                      color:
+                        object.discovery.status === 'کاندیدای علمی'
+                          ? 'var(--gold)'
+                          : 'var(--teal)',
+                    }}
+                  >
+                    {object.discovery.status}
+                  </span>
+                </div>
               </div>
-              <div className="spec-cell">
-                <span className="spec-label">شعاع / ابعاد</span>
-                <span className="spec-value">{object.specs.radius}</span>
-              </div>
-              <div className="spec-cell">
-                <span className="spec-label">سن / دوره زمانی</span>
-                <span className="spec-value">{object.specs.age}</span>
-              </div>
-              <div className="spec-cell">
-                <span className="spec-label">وضعیت علمی</span>
-                <span
-                  className="spec-value"
-                  style={{
-                    color:
-                      object.discovery.status === 'کاندیدای علمی'
-                        ? 'var(--gold)'
-                        : 'var(--teal)',
-                  }}
-                >
-                  {object.discovery.status}
-                </span>
-              </div>
+
+              {object.specialNote && (
+                <div className="special-callout">
+                  <span>{object.specialNote.title}</span>
+                  <strong>{object.specialNote.value}</strong>
+                </div>
+              )}
+            </section>
+
+            <section className="panel">
+              <h2 className="panel-title">
+                <Info size={17} />
+                نکات کلیدی و شگفت‌انگیز
+              </h2>
+              <ul className="fact-list">
+                {object.facts.map((fact, idx) => (
+                  <li key={idx}>
+                    <span className="fact-num">{toFa(idx + 1)}</span>
+                    <span>{fact}</span>
+                  </li>
+                ))}
+              </ul>
+            </section>
+          </div>
+
+          {object.sections && (
+            <div className="detail-tab-grid">
+              <section className="panel">
+                <h2 className="panel-title">
+                  <Layers size={17} />
+                  ساختار، ترکیب و فیزیک درونی
+                </h2>
+                <p style={{ fontSize: 14, lineHeight: 1.9, color: 'var(--text-secondary)', margin: 0 }}>
+                  {object.sections.structure}
+                </p>
+              </section>
+              <section className="panel" style={{ borderColor: 'rgba(229, 181, 103, 0.28)' }}>
+                <h2 className="panel-title" style={{ color: 'var(--gold)' }}>
+                  <Eye size={17} />
+                  اگر نزدیکش بودیم چه می‌دیدیم؟
+                </h2>
+                <p style={{ fontSize: 14, lineHeight: 1.9, color: 'var(--text-secondary)', margin: 0 }}>
+                  {object.sections.upClose}
+                </p>
+              </section>
             </div>
-
-            {object.specialNote && (
-              <div className="special-callout">
-                <span>{object.specialNote.title}</span>
-                <strong>{object.specialNote.value}</strong>
-              </div>
-            )}
-          </section>
-
-          <section className="panel">
-            <h2 className="panel-title">
-              <Info size={17} />
-              چرا شگفت‌انگیز است؟
-            </h2>
-            <ul className="fact-list">
-              {object.facts.map((fact, idx) => (
-                <li key={idx}>
-                  <span className="fact-num">{toFa(idx + 1)}</span>
-                  <span>{fact}</span>
-                </li>
-              ))}
-            </ul>
-          </section>
+          )}
         </div>
       )}
 
@@ -287,40 +314,54 @@ export function ObjectDetail({
 
       {activeTab === 'discovery' && (
         <div className="detail-tab-grid">
-          <section className="panel">
-            <h2 className="panel-title">
-              <Telescope size={17} />
-              شناسنامه کشف و رصد
-            </h2>
-            <div className="spec-grid">
-              <div className="spec-cell">
-                <span className="spec-label">سال کشف</span>
-                <span className="spec-value">{object.discovery.year}</span>
+          <div style={{ display: 'flex', flexDirection: 'column', gap: 18 }}>
+            <section className="panel">
+              <h2 className="panel-title">
+                <Telescope size={17} />
+                شناسنامه کشف و رصد
+              </h2>
+              <div className="spec-grid">
+                <div className="spec-cell">
+                  <span className="spec-label">سال کشف</span>
+                  <span className="spec-value">{object.discovery.year}</span>
+                </div>
+                <div className="spec-cell">
+                  <span className="spec-label">وضعیت علمی</span>
+                  <span
+                    className="spec-value"
+                    style={{
+                      color:
+                        object.discovery.status === 'کاندیدای علمی'
+                          ? 'var(--gold)'
+                          : 'var(--teal)',
+                    }}
+                  >
+                    {object.discovery.status}
+                  </span>
+                </div>
+                <div className="spec-cell" style={{ gridColumn: '1 / -1' }}>
+                  <span className="spec-label">کاشف / تلسکوپ</span>
+                  <span className="spec-value">{object.discovery.by}</span>
+                </div>
+                <div className="spec-cell" style={{ gridColumn: '1 / -1' }}>
+                  <span className="spec-label">روش کشف</span>
+                  <span className="spec-value">{object.discovery.method}</span>
+                </div>
               </div>
-              <div className="spec-cell">
-                <span className="spec-label">وضعیت علمی</span>
-                <span
-                  className="spec-value"
-                  style={{
-                    color:
-                      object.discovery.status === 'کاندیدای علمی'
-                        ? 'var(--gold)'
-                        : 'var(--teal)',
-                  }}
-                >
-                  {object.discovery.status}
-                </span>
-              </div>
-              <div className="spec-cell" style={{ gridColumn: '1 / -1' }}>
-                <span className="spec-label">کاشف / تلسکوپ</span>
-                <span className="spec-value">{object.discovery.by}</span>
-              </div>
-              <div className="spec-cell" style={{ gridColumn: '1 / -1' }}>
-                <span className="spec-label">روش کشف</span>
-                <span className="spec-value">{object.discovery.method}</span>
-              </div>
-            </div>
-          </section>
+            </section>
+
+            {object.sections?.observation && (
+              <section className="panel">
+                <h2 className="panel-title">
+                  <Info size={17} />
+                  پژوهش‌ها و رصد امروز
+                </h2>
+                <p style={{ fontSize: 14, lineHeight: 1.9, color: 'var(--text-secondary)', margin: 0 }}>
+                  {object.sections.observation}
+                </p>
+              </section>
+            )}
+          </div>
 
           <div style={{ display: 'flex', flexDirection: 'column', gap: 18 }}>
             <section className="panel">

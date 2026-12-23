@@ -448,7 +448,7 @@ export const UNIVERSE_NODES: UniverseNode[] = [
   {
     id: 'wd-1856-b',
     tier: 2,
-    archetype: 'gas-giant',
+    archetype: 'white-dwarf',
     position: spherical(440, 188, 38),
     displayRadius: 3.0,
     color: '#8ab4d8',
