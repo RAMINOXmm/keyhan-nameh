@@ -612,11 +612,11 @@ export class UniverseEngine {
 
     const qualityTier = getTextureQualityTier();
     this.currentDprCap =
-      qualityTier === 'high' ? 2 : qualityTier === 'medium' ? 1.5 : 1.25;
+      qualityTier === 'high' ? 2 : qualityTier === 'medium' ? 1.75 : 1.25;
     this.maxResidentNodes = this.isMobileDevice ? 18 : 38;
 
     this.scene = new THREE.Scene();
-    this.scene.background = new THREE.Color('#04070d');
+    this.scene.background = new THREE.Color('#020305');
 
     this.camera = new THREE.PerspectiveCamera(
       computeResponsiveFov(aspect),
@@ -649,7 +649,7 @@ export class UniverseEngine {
     let lastErr: unknown = null;
     const attrAttempts: THREE.WebGLRendererParameters[] = [
       {
-        antialias: !this.isMobileDevice || qualityTier === 'medium',
+        antialias: qualityTier !== 'low',
         alpha: false,
         powerPreference: this.isMobileDevice ? 'default' : 'high-performance',
         stencil: false,
@@ -681,7 +681,7 @@ export class UniverseEngine {
     this.renderer = renderer;
     renderer.outputColorSpace = THREE.SRGBColorSpace;
     renderer.toneMapping = THREE.ACESFilmicToneMapping;
-    renderer.toneMappingExposure = 1.08;
+    renderer.toneMappingExposure = 1.1;
     renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, this.currentDprCap));
     renderer.setSize(this.viewportWidth, this.viewportHeight);
     renderer.domElement.style.display = 'block';
@@ -692,8 +692,8 @@ export class UniverseEngine {
 
     this.maxAnisotropy =
       qualityTier === 'low'
-        ? 1
-        : Math.min(renderer.capabilities.getMaxAnisotropy() || 4, 4);
+        ? 2
+        : Math.min(renderer.capabilities.getMaxAnisotropy() || 4, 8);
 
     // OrbitControls tuned for smooth multi-scale navigation
     const controls = new OrbitControls(this.camera, renderer.domElement);

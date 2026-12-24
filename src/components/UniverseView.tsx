@@ -299,7 +299,7 @@ export function UniverseView({
       if (!cancelled && !initialized) {
         failInit(`زمان آماده‌سازی سه‌بعدی بیش از حد طول کشید (مرحله: ${startId ?? 'earth'}). احتمالاً WebGL2 در WebView اندروید متوقف شده است.`);
       }
-    }, 5500);
+    }, 9000);
 
     setInitStage('در حال بررسی پشتیبانی WebGL2...');
 
@@ -852,7 +852,7 @@ export function UniverseView({
               بازگشت به کیهان‌نامه
             </button>
             <div className="mono-readout" style={{ fontSize: '10px', color: 'var(--text-muted)', opacity: 0.72 }}>
-              BUILD v1.7 // OBSERVATORY HUD
+              BUILD v1.8 // 2K OPTICS
             </div>
           </div>
         </div>

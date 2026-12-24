@@ -148,22 +148,27 @@ function createAtmosphereShell(
   color: THREE.Color,
   intensity: number,
   power: number,
-  backSide: boolean
+  backSide: boolean,
+  sunsetColor?: THREE.Color
 ): THREE.Mesh {
-  const geo = trackGeo(bag, new THREE.SphereGeometry(radius, 48, 32));
+  const geo = trackGeo(bag, new THREE.SphereGeometry(radius, 64, 48));
   const mat = trackMat(
     bag,
     new THREE.ShaderMaterial({
       uniforms: {
         uColor: { value: color.clone() },
+        uSunset: { value: (sunsetColor ?? color).clone() },
+        uHasSunset: { value: sunsetColor ? 1.0 : 0.0 },
         uIntensity: { value: intensity },
         uPower: { value: power },
       },
       vertexShader: /* glsl */ `
         varying vec3 vNormalWorld;
         varying vec3 vViewDir;
+        varying vec3 vWorldPos;
         void main() {
           vec4 wp = modelMatrix * vec4(position, 1.0);
+          vWorldPos = wp.xyz;
           vNormalWorld = normalize(mat3(modelMatrix) * normal);
           vec3 vd = cameraPosition - wp.xyz;
           vViewDir = normalize(length(vd) > 0.0001 ? vd : vec3(0.0, 0.0, 1.0));
@@ -172,15 +177,27 @@ function createAtmosphereShell(
       `,
       fragmentShader: /* glsl */ `
         uniform vec3 uColor;
+        uniform vec3 uSunset;
+        uniform float uHasSunset;
         uniform float uIntensity;
         uniform float uPower;
         varying vec3 vNormalWorld;
         varying vec3 vViewDir;
+        varying vec3 vWorldPos;
         void main() {
-          float ndv = ${backSide ? 'clamp(-dot(vNormalWorld, vViewDir), 0.0, 1.0)' : 'clamp(dot(vNormalWorld, vViewDir), 0.0, 1.0)'};
+          vec3 nrm = normalize(vNormalWorld);
+          float d = length(vWorldPos);
+          vec3 sunDir = d > 0.001 ? -vWorldPos / d : normalize(vec3(-0.7, 0.25, -0.6));
+          float sunDot = dot(nrm, sunDir);
+          // Sun-aware Rayleigh weighting: crisp sunlit limb, soft faint night airglow
+          float dayWeight = mix(0.18, 1.08, smoothstep(-0.32, 0.55, sunDot));
+          // Delicate warm sunset refraction glow along the day/night terminator
+          float twilight = exp(-pow((sunDot + 0.02) * 3.8, 2.0)) * uHasSunset;
+          vec3 scatterCol = mix(uColor, uSunset, clamp(twilight * 0.65, 0.0, 0.72));
+          float ndv = ${backSide ? 'clamp(-dot(nrm, vViewDir), 0.0, 1.0)' : 'clamp(dot(nrm, vViewDir), 0.0, 1.0)'};
           float rim = ${backSide ? 'pow(max(ndv, 0.0001), uPower)' : 'pow(max(1.0 - ndv, 0.0001), uPower)'};
-          float alpha = clamp(rim * uIntensity, 0.0, 1.0);
-          gl_FragColor = vec4(uColor * alpha, alpha);
+          float alpha = clamp(rim * uIntensity * dayWeight, 0.0, 1.0);
+          gl_FragColor = vec4(scatterCol * alpha, alpha);
         }
       `,
       transparent: true,
@@ -234,23 +251,23 @@ function buildEarth(node: UniverseNode, bag: DisposableBag, maxAnisotropy: numbe
   group.add(tiltGroup);
 
   // Surface sphere (glossy oceans, matte continents via roughnessMap)
-  const surfGeo = trackGeo(bag, new THREE.SphereGeometry(r, 64, 48));
+  const surfGeo = trackGeo(bag, new THREE.SphereGeometry(r, 96, 68));
   const surfMat = trackMat(
     bag,
     new THREE.MeshStandardMaterial({
       map: tex.diffuse,
       bumpMap: tex.bump,
-      bumpScale: 0.055 * r,
+      bumpScale: 0.082 * r,
       roughnessMap: tex.roughness,
       roughness: 1.0,
-      metalness: 0.05,
+      metalness: 0.04,
     })
   );
   const earthMesh = new THREE.Mesh(surfGeo, surfMat);
   tiltGroup.add(earthMesh);
 
   // Night-side city lights masked cleanly against sun direction toward origin [0,0,0]
-  const nightGeo = trackGeo(bag, new THREE.SphereGeometry(r * 1.004, 64, 48));
+  const nightGeo = trackGeo(bag, new THREE.SphereGeometry(r * 1.004, 80, 56));
   const nightMat = trackMat(
     bag,
     new THREE.ShaderMaterial({
@@ -277,9 +294,9 @@ function buildEarth(node: UniverseNode, bag: DisposableBag, maxAnisotropy: numbe
         void main() {
           float d = length(vWorldPos);
           vec3 sunDir = d > 0.001 ? -vWorldPos / d : normalize(vec3(-0.7, 0.25, -0.6));
-          float nightMask = smoothstep(0.18, -0.22, dot(normalize(vNormalWorld), sunDir));
+          float nightMask = smoothstep(0.14, -0.24, dot(normalize(vNormalWorld), sunDir));
           vec3 city = texture2D(uNightMap, vUv).rgb;
-          vec3 col = city * nightMask * 1.25;
+          vec3 col = city * nightMask * 1.65;
           float lum = max(col.r, max(col.g, col.b));
           gl_FragColor = vec4(col, lum);
         }
@@ -293,14 +310,14 @@ function buildEarth(node: UniverseNode, bag: DisposableBag, maxAnisotropy: numbe
   tiltGroup.add(nightMesh);
 
   // Rotating cloud deck
-  const cloudGeo = trackGeo(bag, new THREE.SphereGeometry(r * 1.018, 64, 48));
+  const cloudGeo = trackGeo(bag, new THREE.SphereGeometry(r * 1.019, 80, 56));
   const cloudMat = trackMat(
     bag,
     new THREE.MeshStandardMaterial({
       map: tex.clouds,
       transparent: true,
-      opacity: 0.68,
-      roughness: 0.92,
+      opacity: 0.78,
+      roughness: 0.9,
       metalness: 0.0,
       depthWrite: false,
     })
@@ -308,9 +325,29 @@ function buildEarth(node: UniverseNode, bag: DisposableBag, maxAnisotropy: numbe
   const cloudMesh = new THREE.Mesh(cloudGeo, cloudMat);
   tiltGroup.add(cloudMesh);
 
-  // Crisp Rayleigh blue inner limb scatter + soft outer halo
-  tiltGroup.add(createAtmosphereShell(bag, r * 1.032, new THREE.Color('#6db4ff'), 0.72, 3.2, false));
-  tiltGroup.add(createAtmosphereShell(bag, r * 1.115, new THREE.Color('#4a8ee0'), 0.62, 4.0, true));
+  // Sun-aware Rayleigh blue inner limb scatter + warm sunset terminator + soft outer halo
+  tiltGroup.add(
+    createAtmosphereShell(
+      bag,
+      r * 1.036,
+      new THREE.Color('#6cbaff'),
+      0.86,
+      3.0,
+      false,
+      new THREE.Color('#ff9d66')
+    )
+  );
+  tiltGroup.add(
+    createAtmosphereShell(
+      bag,
+      r * 1.125,
+      new THREE.Color('#428ee8'),
+      0.74,
+      3.8,
+      true,
+      new THREE.Color('#ff844c')
+    )
+  );
 
   // Orbiting Moon
   const moonTex = getMoonTextures(maxAnisotropy);
@@ -341,13 +378,13 @@ function buildEarth(node: UniverseNode, bag: DisposableBag, maxAnisotropy: numbe
   const orbitLine = new THREE.LineLoop(orbitGeo, orbitMat);
   moonOrbitGroup.add(orbitLine);
 
-  const moonGeo = trackGeo(bag, new THREE.SphereGeometry(moonRadius, 40, 28));
+  const moonGeo = trackGeo(bag, new THREE.SphereGeometry(moonRadius, 48, 34));
   const moonMat = trackMat(
     bag,
     new THREE.MeshStandardMaterial({
       map: moonTex.diffuse,
       bumpMap: moonTex.bump,
-      bumpScale: 0.04 * moonRadius,
+      bumpScale: 0.062 * moonRadius,
       roughness: 0.94,
       metalness: 0.02,
     })
@@ -757,17 +794,27 @@ function buildPlanet(node: UniverseNode, bag: DisposableBag, maxAnisotropy: numb
     const map = isSaturn
       ? getSaturnTexture(maxAnisotropy)
       : getBandedExoTexture(node.id, node.color, node.secondaryColor, maxAnisotropy);
-    const geo = trackGeo(bag, new THREE.SphereGeometry(r, 72, 52));
+    const geo = trackGeo(bag, new THREE.SphereGeometry(r, 84, 60));
     const mat = trackMat(bag, new THREE.MeshStandardMaterial({ map, roughness: 0.82, metalness: 0.02 }));
     mainMesh = new THREE.Mesh(geo, mat);
     mainMesh.scale.set(1, 0.91, 1); // Saturn oblateness
     tiltGroup.add(mainMesh);
-    tiltGroup.add(createAtmosphereShell(bag, r * 1.045, observatoryColor(node.color, '#e0c082'), 0.28, 3.8, false));
+    tiltGroup.add(
+      createAtmosphereShell(
+        bag,
+        r * 1.05,
+        observatoryColor(node.color, '#e6c688'),
+        0.38,
+        3.5,
+        false,
+        new THREE.Color('#f4ae6a')
+      )
+    );
 
     // Concentric translucent Saturn Ring with Cassini Division + Encke Gap + analytic planet shadow!
     const innerR = r * 1.28;
     const outerR = r * 2.42;
-    const ringGeo = trackGeo(bag, new THREE.RingGeometry(innerR, outerR, 144, 2));
+    const ringGeo = trackGeo(bag, new THREE.RingGeometry(innerR, outerR, 192, 4));
     const posAttr = ringGeo.attributes.position as THREE.BufferAttribute;
     const uvAttr = ringGeo.attributes.uv as THREE.BufferAttribute;
     for (let i = 0; i < posAttr.count; i++) {
@@ -847,7 +894,7 @@ function buildPlanet(node: UniverseNode, bag: DisposableBag, maxAnisotropy: numb
     const map = isJupiter
       ? getJupiterTexture(maxAnisotropy)
       : getBandedExoTexture(node.id, node.color, node.secondaryColor, maxAnisotropy);
-    const geo = trackGeo(bag, new THREE.SphereGeometry(r, 72, 52));
+    const geo = trackGeo(bag, new THREE.SphereGeometry(r, 84, 60));
     const mat = trackMat(
       bag,
       new THREE.MeshStandardMaterial({
@@ -864,11 +911,12 @@ function buildPlanet(node: UniverseNode, bag: DisposableBag, maxAnisotropy: numb
     tiltGroup.add(
       createAtmosphereShell(
         bag,
-        r * (isCobaltGlass ? 1.075 : 1.055),
-        isCobaltGlass ? new THREE.Color('#3b98ff') : is51Peg ? new THREE.Color('#ffaa58') : observatoryColor(node.color, '#d7a978'),
-        isCobaltGlass ? 0.54 : is51Peg ? 0.42 : 0.28,
-        3.2,
-        isCobaltGlass || is51Peg
+        r * (isCobaltGlass ? 1.08 : 1.058),
+        isCobaltGlass ? new THREE.Color('#3b98ff') : is51Peg ? new THREE.Color('#ffaa58') : observatoryColor(node.color, '#e0b682'),
+        isCobaltGlass ? 0.62 : is51Peg ? 0.48 : 0.36,
+        3.1,
+        isCobaltGlass || is51Peg,
+        isJupiter ? new THREE.Color('#f2ba84') : undefined
       )
     );
 
@@ -1019,17 +1067,27 @@ function buildPlanet(node: UniverseNode, bag: DisposableBag, maxAnisotropy: numb
         : node.id === 'kepler-186f'
         ? new THREE.Color('#d48c6e')
         : observatoryColor(node.color, '#5aa4d4');
-    tiltGroup.add(createAtmosphereShell(bag, r * 1.08, atmoCol, 0.58, 3.2, true));
+    tiltGroup.add(
+      createAtmosphereShell(
+        bag,
+        r * 1.088,
+        atmoCol,
+        0.64,
+        3.0,
+        true,
+        new THREE.Color('#ffaa70')
+      )
+    );
     spinSpeed = node.id === 'proxima-b' ? 0.06 : 0.17;
   } else if (node.archetype === 'lava-exo') {
     const tex = getLavaExoTextures(node.id, node.color, maxAnisotropy);
-    const geo = trackGeo(bag, new THREE.SphereGeometry(r, 64, 48));
+    const geo = trackGeo(bag, new THREE.SphereGeometry(r, 76, 54));
     const mat = trackMat(
       bag,
       new THREE.MeshStandardMaterial({
         map: tex.diffuse,
         bumpMap: tex.bump,
-        bumpScale: 0.058 * r,
+        bumpScale: 0.078 * r,
         emissiveMap: tex.emissive,
         emissive: new THREE.Color(isWasp ? '#ff5f68' : '#ff9438'),
         emissiveIntensity: isWasp ? 1.55 : 1.5,
@@ -1042,7 +1100,7 @@ function buildPlanet(node: UniverseNode, bag: DisposableBag, maxAnisotropy: numb
     if (isWasp) mainMesh.scale.set(1.16, 0.92, 0.92);
     tiltGroup.add(mainMesh);
     tiltGroup.add(
-      createAtmosphereShell(bag, r * (isWasp ? 1.15 : 1.09), new THREE.Color(isWasp ? '#ff6a78' : '#ff8636'), 0.54, 3.1, true)
+      createAtmosphereShell(bag, r * (isWasp ? 1.15 : 1.09), new THREE.Color(isWasp ? '#ff6a78' : '#ff8636'), 0.58, 3.0, true)
     );
     addGlowSprite(bag, group, new THREE.Color(isWasp ? '#ff6872' : '#ff9242'), r * 3.2, 0.22, 0);
 
@@ -1071,19 +1129,29 @@ function buildPlanet(node: UniverseNode, bag: DisposableBag, maxAnisotropy: numb
     spinSpeed = 0.14;
   } else {
     // rocky or dwarf
-    const geo = trackGeo(bag, new THREE.SphereGeometry(r, 64, 48));
+    const geo = trackGeo(bag, new THREE.SphereGeometry(r, 80, 56));
     let mat: THREE.MeshStandardMaterial;
     if (node.id === 'mars') {
       const pair = getMarsTextures(maxAnisotropy);
       mat = new THREE.MeshStandardMaterial({
         map: pair.diffuse,
         bumpMap: pair.bump,
-        bumpScale: 0.06 * r,
+        bumpScale: 0.092 * r,
         roughness: 0.92,
         metalness: 0.02,
       });
       tiltGroup.rotation.z = (25.2 * Math.PI) / 180;
-      tiltGroup.add(createAtmosphereShell(bag, r * 1.055, new THREE.Color('#cf7b52'), 0.28, 3.6, false));
+      tiltGroup.add(
+        createAtmosphereShell(
+          bag,
+          r * 1.06,
+          new THREE.Color('#de8254'),
+          0.42,
+          3.4,
+          false,
+          new THREE.Color('#f7b278')
+        )
+      );
       const phobos = new THREE.Mesh(
         trackGeo(bag, new THREE.DodecahedronGeometry(r * 0.048, 1)),
         trackMat(bag, new THREE.MeshStandardMaterial({ color: new THREE.Color('#7c6c60'), roughness: 0.96 }))
@@ -1095,30 +1163,66 @@ function buildPlanet(node: UniverseNode, bag: DisposableBag, maxAnisotropy: numb
       mat = new THREE.MeshStandardMaterial({
         map: pair.diffuse,
         bumpMap: pair.bump,
-        bumpScale: 0.068 * r,
+        bumpScale: 0.09 * r,
         roughness: 0.95,
         metalness: 0.04,
       });
       spinSpeed = 0.08;
     } else if (node.id === 'venus') {
+      const venusMap = getVenusTexture(maxAnisotropy);
       mat = new THREE.MeshStandardMaterial({
-        map: getVenusTexture(maxAnisotropy),
+        map: venusMap,
         roughness: 0.82,
         metalness: 0.02,
       });
-      tiltGroup.add(createAtmosphereShell(bag, r * 1.078, new THREE.Color('#e2bc78'), 0.48, 3.0, false));
+      // Counter-rotating upper sulfuric acid cloud deck for real atmospheric depth
+      const vCloudGeo = trackGeo(bag, new THREE.SphereGeometry(r * 1.022, 68, 48));
+      const vCloudMat = trackMat(
+        bag,
+        new THREE.MeshStandardMaterial({
+          map: venusMap,
+          transparent: true,
+          opacity: 0.34,
+          roughness: 0.88,
+          depthWrite: false,
+        })
+      );
+      cloudMesh = new THREE.Mesh(vCloudGeo, vCloudMat);
+      tiltGroup.add(cloudMesh);
+      tiltGroup.add(
+        createAtmosphereShell(
+          bag,
+          r * 1.044,
+          new THREE.Color('#efd090'),
+          0.52,
+          3.2,
+          false,
+          new THREE.Color('#ffdca0')
+        )
+      );
+      tiltGroup.add(
+        createAtmosphereShell(
+          bag,
+          r * 1.11,
+          new THREE.Color('#d8a862'),
+          0.42,
+          3.8,
+          true,
+          new THREE.Color('#ffbe78')
+        )
+      );
       spinSpeed = -0.05; // Retrograde!
     } else if (node.id === 'pluto') {
       const pair = getPlutoTexture(maxAnisotropy);
       mat = new THREE.MeshStandardMaterial({
         map: pair.diffuse,
         bumpMap: pair.bump,
-        bumpScale: 0.055 * r,
+        bumpScale: 0.075 * r,
         roughness: 0.8,
         metalness: 0.04,
       });
       const charon = new THREE.Mesh(
-        trackGeo(bag, new THREE.SphereGeometry(r * 0.34, 24, 18)),
+        trackGeo(bag, new THREE.SphereGeometry(r * 0.34, 32, 22)),
         trackMat(bag, new THREE.MeshStandardMaterial({ color: new THREE.Color('#8e8580'), roughness: 0.92 }))
       );
       tiltGroup.add(charon);
@@ -1128,7 +1232,7 @@ function buildPlanet(node: UniverseNode, bag: DisposableBag, maxAnisotropy: numb
       mat = new THREE.MeshStandardMaterial({
         map: pair.diffuse,
         bumpMap: pair.bump,
-        bumpScale: 0.06 * r,
+        bumpScale: 0.08 * r,
         color: node.id === 'ceres' ? new THREE.Color('#ffffff') : observatoryColor(node.color, '#9c958d'),
         roughness: 0.94,
         metalness: 0.04,

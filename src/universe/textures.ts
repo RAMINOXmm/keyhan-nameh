@@ -38,7 +38,7 @@ export function getTextureQualityTier(): TextureQualityTier {
   const w = window.innerWidth || 0;
   const cores = typeof navigator !== 'undefined' ? navigator.hardwareConcurrency || 4 : 4;
   if (w >= 900 && cores >= 4) return 'high';
-  if (cores >= 6) return 'medium';
+  if (cores >= 4) return 'medium';
   return 'low';
 }
 
@@ -365,9 +365,9 @@ export function getEarthTextures(maxAnisotropy = 4): EarthTextureSet {
   }
 
   const qTier = getTextureQualityTier();
-  const [w, h] = qTier === 'low' ? [512, 256] : [1024, 512];
-  const contOct = qTier === 'low' ? 2 : 4;
-  const swirlOct = qTier === 'low' ? 2 : 3;
+  const [w, h] = qTier === 'low' ? [1024, 512] : [2048, 1024];
+  const contOct = qTier === 'low' ? 3 : 5;
+  const swirlOct = qTier === 'low' ? 2 : 4;
   const trig = buildTrigTables(w, h);
   const [diffCanvas, diffCtx] = makeCanvas(w, h);
   const [bumpCanvas, bumpCtx] = makeCanvas(w, h);
@@ -387,15 +387,15 @@ export function getEarthTextures(maxAnisotropy = 4): EarthTextureSet {
   const clData = cloudImg.data;
   const nData = nightImg.data;
 
-  const deepOcean: readonly [number, number, number] = [8, 26, 60];
-  const midOcean: readonly [number, number, number] = [16, 56, 112];
-  const shelfOcean: readonly [number, number, number] = [34, 128, 162];
-  const lushForest: readonly [number, number, number] = [32, 82, 42];
-  const savanna: readonly [number, number, number] = [104, 110, 56];
-  const desert: readonly [number, number, number] = [194, 158, 102];
-  const rock: readonly [number, number, number] = [104, 90, 76];
-  const snow: readonly [number, number, number] = [234, 240, 246];
-  const iceCap: readonly [number, number, number] = [218, 232, 244];
+  const deepOcean: readonly [number, number, number] = [6, 22, 54];
+  const midOcean: readonly [number, number, number] = [14, 54, 114];
+  const shelfOcean: readonly [number, number, number] = [30, 134, 168];
+  const lushForest: readonly [number, number, number] = [28, 78, 38];
+  const savanna: readonly [number, number, number] = [102, 108, 54];
+  const desert: readonly [number, number, number] = [196, 160, 102];
+  const rock: readonly [number, number, number] = [100, 88, 76];
+  const snow: readonly [number, number, number] = [238, 244, 250];
+  const iceCap: readonly [number, number, number] = [220, 236, 248];
 
   const rowContinents: MacroBlob[] = [];
   const rowCities: MacroBlob[] = [];
@@ -428,40 +428,48 @@ export function getEarthTextures(maxAnisotropy = 4): EarthTextureSet {
       const wx = noise3(nx * 2.5 + 1.3, ny * 2.5 - 0.7, nz * 2.5 + 2.1, 11) - 0.5;
       const wz = noise3(nx * 2.5 - 2.4, ny * 2.5 + 1.9, nz * 2.5 - 1.2, 29) - 0.5;
       const contNoise = fbm3((nx + wx * 0.22) * 4.4, ny * 4.4, (nz + wz * 0.22) * 4.4, 101, contOct);
-      const coastFine = noise3(nx * 14.5 + wx * 0.4, ny * 14.5, nz * 14.5 + wz * 0.4, 149) - 0.5;
-      const detail = ridged3(nx * 10.5, ny * 10.5, nz * 10.5, 211, 2);
+      const coastFine = noise3(nx * 19.0 + wx * 0.45, ny * 19.0, nz * 19.0 + wz * 0.45, 149) - 0.5;
 
       const macro = evalBlobs(nx + wx * 0.12, ny + wz * 0.05, nz + wz * 0.12, rowContinents);
       const antarctica = isAntarcticBand ? smoothstep(0.84, 0.96, -ny + (contNoise - 0.5) * 0.1) * 1.15 : 0;
-      const elevation = macro + (contNoise - 0.48) * 0.66 + coastFine * 0.13 + antarctica - 0.46;
+      const elevation = macro + (contNoise - 0.48) * 0.66 + coastFine * 0.15 + antarctica - 0.46;
 
       const idx = rowOff + x * 4;
 
       if (elevation <= 0) {
         const depth = clamp01(-elevation * 1.92);
-        const shelf = smoothstep(0.055, 0.0, -elevation);
+        const shelf = smoothstep(0.068, 0.0, -elevation);
+        const oceanWave = noise3(nx * 26.0, ny * 26.0, nz * 26.0, 263) - 0.5;
         let col = mixRgb(midOcean, deepOcean, smoothstep(0.04, 0.82, depth));
-        col = mixRgb(col, shelfOcean, shelf * 0.76);
+        col = mixRgb(col, shelfOcean, shelf * 0.82);
+        col = [
+          Math.max(0, Math.min(255, col[0] + oceanWave * 6)),
+          Math.max(0, Math.min(255, col[1] + oceanWave * 10)),
+          Math.max(0, Math.min(255, col[2] + oceanWave * 14)),
+        ];
 
         const seaIce = absLat > 0.8 ? smoothstep(0.88, 0.96, absLat + (contNoise - 0.5) * 0.08) : 0;
-        if (seaIce > 0) col = mixRgb(col, iceCap, seaIce * 0.95);
+        if (seaIce > 0) col = mixRgb(col, iceCap, seaIce * 0.96);
 
         dData[idx] = col[0];
         dData[idx + 1] = col[1];
         dData[idx + 2] = col[2];
         dData[idx + 3] = 255;
 
-        bData[idx] = bData[idx + 1] = bData[idx + 2] = seaIce > 0.4 ? 130 : 114;
+        bData[idx] = bData[idx + 1] = bData[idx + 2] = seaIce > 0.4 ? 132 : Math.round(112 + oceanWave * 6);
         bData[idx + 3] = 255;
 
-        const rough = Math.round(lerp(56, 150, seaIce));
+        // Softened natural ocean glint (avoids artificial harsh white spotlight dot!)
+        const rough = Math.round(lerp(116, 178, seaIce));
         rData[idx] = rData[idx + 1] = rData[idx + 2] = rough;
         rData[idx + 3] = 255;
 
         nData[idx] = nData[idx + 1] = nData[idx + 2] = 0;
         nData[idx + 3] = 255;
       } else {
-        const height = clamp01(elevation * 1.45 + (detail - 0.38) * 0.42);
+        const detail = ridged3(nx * 13.5, ny * 13.5, nz * 13.5, 211, 3);
+        const micro = noise3(nx * 36.0, ny * 36.0, nz * 36.0, 277) - 0.5;
+        const height = clamp01(elevation * 1.48 + (detail - 0.36) * 0.48 + micro * 0.08);
         const aridity =
           absLat > 0.16 && absLat < 0.62
             ? smoothstep(0.16, 0.35, absLat) *
@@ -472,40 +480,40 @@ export function getEarthTextures(maxAnisotropy = 4): EarthTextureSet {
         const desertBelt = absLat > 0.15 && absLat < 0.68 ? smoothstep(0.15, 0.58, absLat) * smoothstep(0.68, 0.4, absLat) : 0;
         let col = mixRgb(lushForest, savanna, smoothstep(0.22, 0.66, absLat) * 0.72 + aridity * 0.45);
         col = mixRgb(col, desert, clamp01(aridity * 0.96 + desertBelt * 0.28 * (0.4 + contNoise)));
-        const mountainMask = smoothstep(0.42, 0.82, height);
-        col = mixRgb(col, rock, mountainMask * 0.88);
-        const snowLine = clamp01(smoothstep(0.77, 0.93, absLat + (height - 0.2) * 0.28) + smoothstep(0.84, 0.96, height));
+        const mountainMask = smoothstep(0.4, 0.8, height);
+        col = mixRgb(col, rock, mountainMask * 0.92);
+        const snowLine = clamp01(smoothstep(0.76, 0.92, absLat + (height - 0.2) * 0.28) + smoothstep(0.82, 0.95, height));
         col = mixRgb(col, snow, snowLine);
 
-        const coast = smoothstep(0.032, 0.0, elevation);
-        if (coast > 0) col = mixRgb(col, [162, 150, 108], coast * 0.5 * (1 - snowLine));
+        const coast = smoothstep(0.036, 0.0, elevation);
+        if (coast > 0) col = mixRgb(col, [168, 154, 108], coast * 0.54 * (1 - snowLine));
 
-        const shade = 0.84 + detail * 0.32;
-        dData[idx] = Math.min(255, col[0] * shade);
-        dData[idx + 1] = Math.min(255, col[1] * shade);
-        dData[idx + 2] = Math.min(255, col[2] * shade);
+        const shade = 0.8 + detail * 0.36 + micro * 0.12;
+        dData[idx] = Math.max(0, Math.min(255, col[0] * shade));
+        dData[idx + 1] = Math.max(0, Math.min(255, col[1] * shade));
+        dData[idx + 2] = Math.max(0, Math.min(255, col[2] * shade));
         dData[idx + 3] = 255;
 
-        const bumpVal = Math.min(255, Math.round(138 + height * 116));
+        const bumpVal = Math.max(0, Math.min(255, Math.round(134 + height * 121)));
         bData[idx] = bData[idx + 1] = bData[idx + 2] = bumpVal;
         bData[idx + 3] = 255;
 
-        const rough = Math.round(lerp(222, 142, snowLine));
+        const rough = Math.round(lerp(232, 148, snowLine));
         rData[idx] = rData[idx + 1] = rData[idx + 2] = rough;
         rData[idx + 3] = 255;
 
-        // Only evaluate city hubs on habitable non-mountain land pixels
-        if (rowCities.length > 0 && elevation > 0.02 && mountainMask < 0.72) {
+        // Sharp pinpoint night-side city hubs & arterial highway threads
+        if (rowCities.length > 0 && elevation > 0.015 && mountainMask < 0.75) {
           const hub = evalBlobs(nx, ny, nz, rowCities);
-          const cityMask = hub * smoothstep(0.72, 0.45, absLat) * smoothstep(0.72, 0.15, mountainMask) * smoothstep(0.0, 0.05, elevation);
-          if (cityMask > 0.08) {
-            const fineSpeck = noise3(nx * 88, ny * 88, nz * 88, 601);
-            const medCluster = noise3(nx * 34, ny * 34, nz * 34, 709);
-            const sparkle = smoothstep(0.4, 0.86, fineSpeck * 0.72 + medCluster * 0.42);
-            const intensity = clamp01(cityMask * sparkle * 1.55);
+          const cityMask = hub * smoothstep(0.72, 0.45, absLat) * smoothstep(0.75, 0.15, mountainMask) * smoothstep(0.0, 0.045, elevation);
+          if (cityMask > 0.06) {
+            const fineSpeck = noise3(nx * 128, ny * 128, nz * 128, 601);
+            const medCluster = noise3(nx * 46, ny * 46, nz * 46, 709);
+            const sparkle = smoothstep(0.38, 0.84, fineSpeck * 0.75 + medCluster * 0.4);
+            const intensity = clamp01(cityMask * sparkle * 1.85);
             nData[idx] = Math.min(255, Math.round(255 * intensity));
-            nData[idx + 1] = Math.min(255, Math.round(205 * intensity));
-            nData[idx + 2] = Math.min(255, Math.round(115 * intensity));
+            nData[idx + 1] = Math.min(255, Math.round(202 * intensity));
+            nData[idx + 2] = Math.min(255, Math.round(112 * intensity));
           } else {
             nData[idx] = nData[idx + 1] = nData[idx + 2] = 0;
           }
@@ -515,14 +523,14 @@ export function getEarthTextures(maxAnisotropy = 4): EarthTextureSet {
         nData[idx + 3] = 255;
       }
 
-      // Delicate feathery cloud swirls (clear continents visible underneath!)
-      const swirl = fbm3(nx * 3.1 + nz * 0.7, ny * 5.8, nz * 3.1 - nx * 0.7, 821, swirlOct);
-      const fineWisp = noise3(nx * 10.5 + swirl * 1.3, ny * 13.0, nz * 10.5 - swirl * 1.1, 919);
-      const cloudVal = smoothstep(0.58, 0.85, swirl * 0.62 + fineWisp * 0.5);
-      clData[idx] = 244;
-      clData[idx + 1] = 248;
-      clData[idx + 2] = 254;
-      clData[idx + 3] = Math.round(cloudVal * 168);
+      // Multi-scale crisp wispy cyclone & trade-wind cloud swirls
+      const swirl = fbm3(nx * 3.2 + nz * 0.75, ny * 5.8, nz * 3.2 - nx * 0.75, 821, swirlOct);
+      const fineWisp = noise3(nx * 15.0 + swirl * 1.4, ny * 18.0, nz * 15.0 - swirl * 1.2, 919);
+      const cloudVal = smoothstep(0.56, 0.83, swirl * 0.62 + fineWisp * 0.52);
+      clData[idx] = 246;
+      clData[idx + 1] = 250;
+      clData[idx + 2] = 255;
+      clData[idx + 3] = Math.round(cloudVal * 194);
     }
   }
 
@@ -684,7 +692,7 @@ function buildCrateredTextures(
 }
 
 export function getMoonTextures(maxAnisotropy = 4): TexturePair {
-  const [w, h] = texDims(768, 384, 384, 192);
+  const [w, h] = texDims(1024, 512, 512, 256);
   return buildCrateredTextures(
     'moon',
     w,
@@ -700,7 +708,7 @@ export function getMoonTextures(maxAnisotropy = 4): TexturePair {
 }
 
 export function getMercuryTextures(maxAnisotropy = 4): TexturePair {
-  const [w, h] = texDims(768, 384, 384, 192);
+  const [w, h] = texDims(1024, 512, 512, 256);
   return buildCrateredTextures(
     'mercury',
     w,
@@ -716,7 +724,7 @@ export function getMercuryTextures(maxAnisotropy = 4): TexturePair {
 }
 
 export function getCeresTextures(maxAnisotropy = 4): TexturePair {
-  const [w, h] = texDims(768, 384, 384, 192);
+  const [w, h] = texDims(1024, 512, 512, 256);
   const pair = buildCrateredTextures(
     'ceres',
     w,
@@ -758,7 +766,7 @@ export function getMarsTextures(maxAnisotropy = 4): TexturePair {
   const cBump = textureCache.get('mars_bump');
   if (cDiff && cBump) return { diffuse: cDiff, bump: cBump };
 
-  const [w, h] = texDims(1024, 512, 512, 256);
+  const [w, h] = texDims(2048, 1024, 512, 256);
   const trig = buildTrigTables(w, h);
   const [diffCanvas, diffCtx] = makeCanvas(w, h);
   const [bumpCanvas, bumpCtx] = makeCanvas(w, h);
@@ -793,13 +801,14 @@ export function getMarsTextures(maxAnisotropy = 4): TexturePair {
       const nx = trig.cosTheta[x] * sinPhi;
       const nz = trig.sinTheta[x] * sinPhi;
 
-      const macro = fbm3(nx * 2.6, ny * 2.6, nz * 2.6, 511, 3);
-      const detail = ridged3(nx * 8.2, ny * 8.2, nz * 8.2, 577, 2);
+      const macro = fbm3(nx * 2.6, ny * 2.6, nz * 2.6, 511, 4);
+      const detail = ridged3(nx * 11.5, ny * 11.5, nz * 11.5, 577, 3);
+      const micro = noise3(nx * 32.0, ny * 32.0, nz * 32.0, 619) - 0.5;
 
       const canyonLon = smoothstep(0.32, 0.42, u) * smoothstep(0.68, 0.58, u);
-      const canyon = canyonLat * canyonLon * (0.65 + detail * 0.5);
+      const canyon = canyonLat * canyonLon * (0.65 + detail * 0.55);
 
-      let height = 0.5 + (macro - 0.5) * 0.34 + (detail - 0.45) * 0.18 - canyon * 0.36;
+      let height = 0.5 + (macro - 0.5) * 0.34 + (detail - 0.44) * 0.24 + micro * 0.08 - canyon * 0.38;
       for (let i = 0; i < rowCraters.length; i++) {
         const c = rowCraters[i];
         const dx = nx - c.x;
@@ -808,14 +817,19 @@ export function getMarsTextures(maxAnisotropy = 4): TexturePair {
         const d2 = dx * dx + dy * dy + dz * dz;
         const r2 = c.r * c.r;
         if (d2 < r2) {
-          height -= (1 - d2 / r2) * 0.08 * c.depth;
+          const t = Math.sqrt(d2 / r2);
+          // Raised crater rim + carved bowl
+          const rim = Math.exp(-Math.pow((t - 0.88) * 10, 2)) * 0.055;
+          height += rim - (1 - t * t) * 0.095 * c.depth;
         }
       }
 
       let col = mixRgb(darkBasalt, rustMid, smoothstep(0.28, 0.62, macro));
-      col = mixRgb(col, brightDust, smoothstep(0.55, 0.88, macro) * 0.72 + (detail - 0.5) * 0.15);
-      if (canyon > 0.01) col = mixRgb(col, [78, 36, 24], clamp01(canyon * 0.82));
-      const ice = absLat > 0.8 ? smoothstep(0.86, 0.94, absLat + (macro - 0.5) * 0.07) : 0;
+      col = mixRgb(col, brightDust, smoothstep(0.54, 0.86, macro) * 0.72 + (detail - 0.48) * 0.22 + micro * 0.14);
+      if (canyon > 0.01) col = mixRgb(col, [70, 30, 20], clamp01(canyon * 0.88));
+      const shade = 0.86 + detail * 0.22 + micro * 0.12;
+      col = [col[0] * shade, col[1] * shade, col[2] * shade];
+      const ice = absLat > 0.8 ? smoothstep(0.86, 0.94, absLat + (macro - 0.5) * 0.07 + micro * 0.03) : 0;
       if (ice > 0) col = mixRgb(col, polarCap, ice);
 
       const idx = rowOff + x * 4;
@@ -847,7 +861,7 @@ export function getVenusTexture(maxAnisotropy = 4): THREE.CanvasTexture {
   const cached = textureCache.get('venus');
   if (cached) return cached;
 
-  const [w, h] = texDims(768, 384, 384, 192);
+  const [w, h] = texDims(2048, 1024, 512, 256);
   const trig = buildTrigTables(w, h);
   const [canvas, ctx] = makeCanvas(w, h);
   const img = ctx.createImageData(w, h);
@@ -865,10 +879,11 @@ export function getVenusTexture(maxAnisotropy = 4): THREE.CanvasTexture {
     for (let x = 0; x < w; x++) {
       const nx = trig.cosTheta[x] * sinPhi;
       const nz = trig.sinTheta[x] * sinPhi;
-      const warp = fbm3(nx * 2.5 + chev, ny * 6.5, nz * 2.5 - chev, 313, 3);
-      const band = Math.sin((ny * 10 + warp * 2.4) * Math.PI) * 0.5 + 0.5;
+      const warp = fbm3(nx * 2.5 + chev, ny * 6.5, nz * 2.5 - chev, 313, 4);
+      const streak = noise3(nx * 14.0 + warp * 2.2, ny * 36.0, nz * 14.0 - warp * 2.0, 349) - 0.5;
+      const band = Math.sin((ny * 12 + warp * 2.6 + streak * 0.4) * Math.PI) * 0.5 + 0.5;
       let col = mixRgb(deepOchre, paleSulphur, band);
-      col = mixRgb(col, creamGold, smoothstep(0.42, 0.85, warp));
+      col = mixRgb(col, creamGold, clamp01(smoothstep(0.4, 0.84, warp) + streak * 0.35));
       const idx = rowOff + x * 4;
       d[idx] = col[0];
       d[idx + 1] = col[1];
@@ -887,7 +902,7 @@ export function getJupiterTexture(maxAnisotropy = 4): THREE.CanvasTexture {
   const cached = textureCache.get('jupiter');
   if (cached) return cached;
 
-  const [w, h] = texDims(1024, 512, 512, 256);
+  const [w, h] = texDims(2048, 1024, 512, 256);
   const trig = buildTrigTables(w, h);
   const [canvas, ctx] = makeCanvas(w, h);
   const img = ctx.createImageData(w, h);
@@ -919,16 +934,16 @@ export function getJupiterTexture(maxAnisotropy = 4): THREE.CanvasTexture {
       const nx = trig.cosTheta[x] * sinPhi;
       const nz = trig.sinTheta[x] * sinPhi;
 
-      const eddy = fbm3(nx * 5.4, ny * 18.0, nz * 5.4, 701, 3) - 0.5;
-      const fine = noise3(nx * 14.0 + eddy * 1.4, ny * 26.0, nz * 14.0 - eddy * 1.4, 733) - 0.5;
-      const latBand = clamp01(0.5 - ny * 0.5 + eddy * 0.085 + fine * 0.025);
+      const eddy = fbm3(nx * 5.8, ny * 20.0, nz * 5.8, 701, 4) - 0.5;
+      const fine = noise3(nx * 24.0 + eddy * 1.8, ny * 46.0, nz * 24.0 - eddy * 1.8, 733) - 0.5;
+      const latBand = clamp01(0.5 - ny * 0.5 + eddy * 0.095 + fine * 0.036);
       const pIdx = latBand * (palette.length - 1);
       const i0 = Math.floor(pIdx);
       const i1 = Math.min(palette.length - 1, i0 + 1);
       let col = mixRgb(palette[i0], palette[i1], pIdx - i0);
 
-      const bandWave = Math.sin(ny * 34 + eddy * 6.5) * 0.07;
-      col = [col[0] * (1 + bandWave), col[1] * (1 + bandWave * 0.9), col[2] * (1 + bandWave * 0.75)];
+      const bandWave = Math.sin(ny * 42 + eddy * 8.5 + fine * 2.2) * 0.085;
+      col = [col[0] * (1 + bandWave), col[1] * (1 + bandWave * 0.9), col[2] * (1 + bandWave * 0.78)];
 
       if (nearGrsLat) {
         const dx = (nx - grsX) * 0.72;
@@ -960,7 +975,7 @@ export function getSaturnTexture(maxAnisotropy = 4): THREE.CanvasTexture {
   const cached = textureCache.get('saturn');
   if (cached) return cached;
 
-  const [w, h] = texDims(1024, 512, 512, 256);
+  const [w, h] = texDims(2048, 1024, 512, 256);
   const trig = buildTrigTables(w, h);
   const [canvas, ctx] = makeCanvas(w, h);
   const img = ctx.createImageData(w, h);
@@ -1012,7 +1027,7 @@ export function getSaturnRingTexture(maxAnisotropy = 4): THREE.CanvasTexture {
   const cached = textureCache.get('saturn_ring');
   if (cached) return cached;
 
-  const [w, h] = texDims(2048, 16, 1024, 8);
+  const [w, h] = texDims(4096, 32, 1024, 8);
   const [canvas, ctx] = makeCanvas(w, h);
   const img = ctx.createImageData(w, h);
   const d = img.data;
@@ -1077,7 +1092,7 @@ export function getUranusTexture(maxAnisotropy = 4): THREE.CanvasTexture {
   const cached = textureCache.get('uranus');
   if (cached) return cached;
 
-  const [w, h] = texDims(768, 384, 384, 192);
+  const [w, h] = texDims(1024, 512, 512, 256);
   const trig = buildTrigTables(w, h);
   const [canvas, ctx] = makeCanvas(w, h);
   const img = ctx.createImageData(w, h);
@@ -1116,7 +1131,7 @@ export function getNeptuneTexture(maxAnisotropy = 4): THREE.CanvasTexture {
   const cached = textureCache.get('neptune');
   if (cached) return cached;
 
-  const [w, h] = texDims(768, 384, 384, 192);
+  const [w, h] = texDims(1024, 512, 512, 256);
   const trig = buildTrigTables(w, h);
   const [canvas, ctx] = makeCanvas(w, h);
   const img = ctx.createImageData(w, h);
@@ -1171,7 +1186,7 @@ export function getPlutoTexture(maxAnisotropy = 4): TexturePair {
   const cBump = textureCache.get('pluto_bump');
   if (cDiff && cBump) return { diffuse: cDiff, bump: cBump };
 
-  const [w, h] = texDims(768, 384, 384, 192);
+  const [w, h] = texDims(1024, 512, 512, 256);
   const trig = buildTrigTables(w, h);
   const [diffCanvas, diffCtx] = makeCanvas(w, h);
   const [bumpCanvas, bumpCtx] = makeCanvas(w, h);
@@ -1238,7 +1253,7 @@ export function getOceanExoTextures(id: string, colorHex: string, maxAnisotropy 
   if (cDiff && cBump && cCloud) return { diffuse: cDiff, bump: cBump, clouds: cCloud };
 
   const seed = hashString(id);
-  const [w, h] = texDims(768, 384, 384, 192);
+  const [w, h] = texDims(1024, 512, 512, 256);
   const trig = buildTrigTables(w, h);
   const [diffCanvas, diffCtx] = makeCanvas(w, h);
   const [bumpCanvas, bumpCtx] = makeCanvas(w, h);
@@ -1372,7 +1387,7 @@ export function getLavaExoTextures(id: string, colorHex: string, maxAnisotropy =
   if (cDiff && cEm && cBump) return { diffuse: cDiff, emissive: cEm, bump: cBump };
 
   const seed = hashString(id);
-  const [w, h] = texDims(768, 384, 384, 192);
+  const [w, h] = texDims(1024, 512, 512, 256);
   const trig = buildTrigTables(w, h);
   const [diffCanvas, diffCtx] = makeCanvas(w, h);
   const [emCanvas, emCtx] = makeCanvas(w, h);
@@ -1458,7 +1473,7 @@ export function getBandedExoTexture(
   if (cached) return cached;
 
   const seed = hashString(id);
-  const [w, h] = texDims(768, 384, 384, 192);
+  const [w, h] = texDims(1024, 512, 512, 256);
   const trig = buildTrigTables(w, h);
   const [canvas, ctx] = makeCanvas(w, h);
   const img = ctx.createImageData(w, h);
