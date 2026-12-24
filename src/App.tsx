@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import './App.css';
+import './observatory.css';
 import { ErrorBoundary } from './components/ErrorBoundary';
 import { ExploreView } from './components/ExploreView';
 import { Header, type RouteTab } from './components/Header';
@@ -14,7 +15,7 @@ import { ALL_OBJECTS, OBJECTS_BY_ID } from './data/catalog';
 import type { CategoryId } from './types/cosmos';
 import { toFa } from './utils/format';
 
-export const APP_BUILD_TAG = 'v1.6';
+export const APP_BUILD_TAG = 'v1.7';
 
 const STORAGE_KEY = 'keyhan-nameh-bookmarks-v1';
 

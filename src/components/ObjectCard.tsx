@@ -1,6 +1,8 @@
 import { Bookmark, Scale } from 'lucide-react';
+import type { CSSProperties } from 'react';
 import type { CosmicObject } from '../types/cosmos';
 import { CATEGORIES } from '../data/categories';
+import { getObjectAccent, hexWithAlpha } from '../utils/accent';
 
 interface ObjectCardProps {
   object: CosmicObject;
@@ -23,9 +25,17 @@ export function ObjectCard({
   isCompared = false,
   onToggleCompare,
 }: ObjectCardProps) {
+  const accent = getObjectAccent(object);
+  const cardStyle = {
+    '--card-accent': accent,
+    '--card-accent-soft': hexWithAlpha(accent, 0.14),
+    '--card-accent-border': hexWithAlpha(accent, 0.45),
+  } as CSSProperties;
+
   return (
     <article
       className={`obj-card ${isCompared ? 'is-compared' : ''}`}
+      style={cardStyle}
       onClick={() => {
         if (compareMode && onToggleCompare) {
           onToggleCompare(object.id);
@@ -47,10 +57,12 @@ export function ObjectCard({
         <img src={object.image} alt={object.name} loading="lazy" />
         <div className="obj-media-overlay" />
         <div className="obj-badges">
-          <span className={`obj-tag ${object.yearTag ? 'gold' : ''}`}>
-            {object.yearTag ? `تازه ${object.yearTag}` : CAT_NAMES.get(object.category)}
+          <span className={`obj-tag ${object.yearTag ? 'is-new' : ''}`}>
+            {object.yearTag
+              ? `NEW // ${object.yearTag}`
+              : object.catalogId || CAT_NAMES.get(object.category)}
           </span>
-          <div style={{ display: 'inline-flex', alignItems: 'center', gap: 6 }}>
+          <div className="obj-badge-actions">
             {compareMode && onToggleCompare && (
               <button
                 type="button"
@@ -61,7 +73,7 @@ export function ObjectCard({
                   onToggleCompare(object.id);
                 }}
               >
-                <Scale size={14} />
+                <Scale size={13} />
               </button>
             )}
             <button
@@ -72,14 +84,17 @@ export function ObjectCard({
                 onToggleBookmark(object.id);
               }}
             >
-              <Bookmark size={14} fill={isBookmarked ? 'currentColor' : 'none'} />
+              <Bookmark size={13} fill={isBookmarked ? 'currentColor' : 'none'} />
             </button>
           </div>
         </div>
       </div>
 
       <div className="obj-body">
-        <span className="obj-subtype">{object.subtype}</span>
+        <div className="obj-subtype-row">
+          <span className="obj-accent-dot" aria-hidden="true" />
+          <span className="obj-subtype">{object.subtype}</span>
+        </div>
         <div className="obj-title-row">
           <h3 className="obj-title">{object.name}</h3>
           <span className="obj-en ltr">{object.englishName}</span>
@@ -87,9 +102,10 @@ export function ObjectCard({
         <p className="obj-desc">{object.shortDesc}</p>
         <div className="obj-meta">
           <span>
-            کشف: <strong>{object.discovery.year}</strong>
+            <span className="obj-meta-key">کشف</span>{' '}
+            <strong>{object.discovery.year}</strong>
           </span>
-          <span>{object.distance.label.split('(')[0].trim()}</span>
+          <span className="obj-meta-dist">{object.distance.label.split('(')[0].trim()}</span>
         </div>
       </div>
     </article>

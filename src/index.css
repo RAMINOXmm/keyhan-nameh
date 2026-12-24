@@ -1,27 +1,40 @@
 :root {
-  --bg: #06090f;
-  --bg-elevated: #0b1019;
-  --surface: #0e1420;
-  --surface-hover: #141c2c;
-  --surface-glass: rgba(9, 13, 22, 0.78);
-  --border: rgba(255, 255, 255, 0.085);
-  --border-strong: rgba(255, 255, 255, 0.16);
-  --text: #f2f4f8;
-  --text-secondary: #b4bece;
-  --text-muted: #7f8ca3;
-  --gold: #e5b567;
-  --gold-soft: rgba(229, 181, 103, 0.12);
-  --blue: #64a8e8;
-  --blue-soft: rgba(100, 168, 232, 0.12);
-  --teal: #5ab8b0;
+  /* Observatory Deep-Void Palette (pure black + razor hairlines + titanium white) */
+  --bg: #020305;
+  --bg-elevated: #06080c;
+  --surface: #090c12;
+  --surface-hover: #0e131c;
+  --surface-glass: rgba(4, 6, 10, 0.86);
+  --border: rgba(255, 255, 255, 0.1);
+  --border-subtle: rgba(255, 255, 255, 0.065);
+  --border-strong: rgba(255, 255, 255, 0.24);
+  --text: #f5f6f8;
+  --text-secondary: #a8b1c0;
+  --text-muted: #6e7889;
+
+  /* Dynamic accent (overridden per object/screen via inline style) */
+  --accent: #f5f6f8;
+  --accent-soft: rgba(255, 255, 255, 0.08);
+  --accent-border: rgba(255, 255, 255, 0.34);
+
+  /* Reserved semantic highlights (no longer splashed over every button) */
+  --gold: #d9a45b;
+  --gold-soft: rgba(217, 164, 91, 0.12);
+  --blue: #5ca9f5;
+  --blue-soft: rgba(92, 169, 245, 0.12);
+  --teal: #4fd1c5;
   --danger: #e26f5d;
-  --radius-sm: 10px;
-  --radius-md: 16px;
-  --radius-lg: 22px;
+
+  /* Sharp architectural optical-instrument geometry */
+  --radius-sm: 2px;
+  --radius-md: 4px;
+  --radius-lg: 6px;
+
   --font-sans: "Vazirmatn", "IRANSans", "Segoe UI", Tahoma, Arial, sans-serif;
-  --container-max: 1180px;
-  --header-h: 64px;
-  --mobile-nav-h: 66px;
+  --font-mono: ui-monospace, "SFMono-Regular", "JetBrains Mono", Menlo, Consolas, monospace;
+  --container-max: 1220px;
+  --header-h: 58px;
+  --mobile-nav-h: 62px;
 }
 
 *,
@@ -46,9 +59,10 @@ body {
   min-height: 100vh;
   background: var(--bg);
   color: var(--text);
-  font-size: 15px;
+  font-size: 14.5px;
   line-height: 1.72;
   overflow-x: hidden;
+  font-variant-numeric: tabular-nums;
   -webkit-font-smoothing: antialiased;
 }
 
@@ -65,7 +79,7 @@ select {
 }
 
 a {
-  color: var(--blue);
+  color: var(--accent);
   text-decoration: none;
 }
 
@@ -78,6 +92,14 @@ a:hover {
   unicode-bidi: isolate;
 }
 
+.mono-readout {
+  font-family: var(--font-mono);
+  font-variant-numeric: tabular-nums;
+  letter-spacing: 0.04em;
+  direction: ltr;
+  unicode-bidi: isolate;
+}
+
 .sr-only {
   position: absolute;
   width: 1px;
@@ -86,18 +108,17 @@ a:hover {
   clip: rect(0 0 0 0);
 }
 
-/* Scrollbars */
+/* Razor dark scrollbars */
 ::-webkit-scrollbar {
-  width: 8px;
-  height: 8px;
+  width: 6px;
+  height: 6px;
 }
 ::-webkit-scrollbar-track {
   background: var(--bg);
 }
 ::-webkit-scrollbar-thumb {
-  background: rgba(255, 255, 255, 0.14);
-  border-radius: 99px;
+  background: rgba(255, 255, 255, 0.16);
 }
 ::-webkit-scrollbar-thumb:hover {
-  background: rgba(255, 255, 255, 0.24);
+  background: rgba(255, 255, 255, 0.3);
 }

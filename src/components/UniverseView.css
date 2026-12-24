@@ -1899,3 +1899,291 @@
   transition: width 0.25s ease;
 }
 
+/* ============================================================================
+ * v1.7 OBSERVATORY / SPACECRAFT INSTRUMENT HUD OVERRIDES
+ * Pure black void, razor hairlines, optical reticle corners, dynamic --uv-accent
+ * ============================================================================ */
+
+.uv-root {
+  --uv-accent: #f5f6f8;
+  --uv-accent-soft: rgba(255, 255, 255, 0.12);
+  --uv-accent-border: rgba(255, 255, 255, 0.42);
+  background: #000000;
+}
+
+.uv-glass {
+  background: rgba(3, 4, 8, 0.88);
+  border: 1px solid rgba(255, 255, 255, 0.13);
+  box-shadow: 0 8px 28px rgba(0, 0, 0, 0.65);
+}
+
+@media (min-width: 768px) {
+  .uv-glass {
+    background: rgba(3, 4, 8, 0.74);
+    backdrop-filter: blur(12px);
+    -webkit-backdrop-filter: blur(12px);
+  }
+}
+
+/* Top bar & tool cluster: tight architectural instrument tabs */
+.uv-back-btn,
+.uv-topbar-actions,
+.uv-tier-badge,
+.uv-restore-ui-btn {
+  border-radius: 3px !important;
+}
+
+.uv-back-btn {
+  border-color: rgba(255, 255, 255, 0.18);
+  font-size: 12px;
+  font-weight: 700;
+}
+
+.uv-tier-badge {
+  border-color: rgba(255, 255, 255, 0.14);
+  border-inline-start: 2px solid var(--uv-accent);
+}
+
+.uv-tier-dot {
+  background: var(--uv-accent) !important;
+  box-shadow: 0 0 8px var(--uv-accent) !important;
+}
+
+.uv-tier-obj {
+  color: var(--uv-accent) !important;
+}
+
+.uv-icon-btn {
+  border-radius: 2px !important;
+}
+
+.uv-icon-btn.active {
+  background: var(--uv-accent-soft) !important;
+  border-color: var(--uv-accent-border) !important;
+  color: var(--uv-accent) !important;
+}
+
+.uv-count-chip {
+  border-radius: 2px !important;
+  background: rgba(255, 255, 255, 0.12) !important;
+  color: var(--text) !important;
+}
+
+/* Projected 3D Labels: minimal optical crosshair tags */
+.uv-label-pill {
+  border-radius: 2px !important;
+  background: rgba(2, 3, 6, 0.84) !important;
+  border: 1px solid rgba(255, 255, 255, 0.16) !important;
+  font-size: 10.5px;
+  letter-spacing: -0.01em;
+}
+
+.uv-label-pill.is-active {
+  background: rgba(2, 3, 6, 0.94) !important;
+  border-color: var(--uv-accent) !important;
+  color: var(--uv-accent) !important;
+}
+
+/* Bottom Scale-Zoom Dock: precision rangefinder rail */
+.uv-scale-dock {
+  border-radius: 3px !important;
+  border-top: 1px solid rgba(255, 255, 255, 0.18);
+  padding: 7px 9px 9px;
+}
+
+.uv-scale-pill {
+  border-radius: 2px !important;
+  border: none !important;
+  border-bottom: 2px solid transparent !important;
+  background: transparent !important;
+  color: var(--text-muted);
+  height: 28px;
+}
+
+.uv-scale-pill:hover {
+  color: var(--text);
+  background: rgba(255, 255, 255, 0.04) !important;
+}
+
+.uv-scale-pill.active {
+  background: var(--uv-accent-soft) !important;
+  color: var(--uv-accent) !important;
+  border-bottom-color: var(--uv-accent) !important;
+}
+
+.uv-zoom-rail {
+  height: 2px !important;
+  border-radius: 0 !important;
+  background: rgba(255, 255, 255, 0.2) !important;
+}
+
+.uv-zoom-fill {
+  border-radius: 0 !important;
+  background: var(--uv-accent) !important;
+}
+
+.uv-zoom-tick {
+  width: 2px !important;
+  height: 8px !important;
+  border-radius: 0 !important;
+  background: rgba(255, 255, 255, 0.35) !important;
+}
+
+.uv-zoom-tick.passed {
+  background: var(--uv-accent) !important;
+}
+
+.uv-zoom-thumb {
+  width: 10px !important;
+  height: 14px !important;
+  border-radius: 1px !important;
+  background: var(--uv-accent) !important;
+  border: 1px solid #020305 !important;
+  box-shadow: 0 0 10px var(--uv-accent-border) !important;
+}
+
+/* Info Card, Drawer, Hint */
+.uv-hint,
+.uv-info-card,
+.uv-drawer,
+.uv-tour-sheet,
+.uv-tour-player,
+.uv-error-card,
+.uv-loading-card {
+  border-radius: 3px !important;
+}
+
+.uv-info-card {
+  border-top: 2px solid var(--uv-accent) !important;
+}
+
+.uv-info-thumb,
+.uv-dest-thumb,
+.uv-tp-thumb {
+  border-radius: 2px !important;
+}
+
+.uv-info-sub,
+.uv-info-cta {
+  color: var(--uv-accent);
+}
+
+.uv-info-cta {
+  border-radius: 2px !important;
+  background: var(--uv-accent) !important;
+  color: #020305 !important;
+  border: 1px solid var(--uv-accent) !important;
+  font-weight: 800;
+}
+
+.uv-card-icon-btn,
+.uv-hop-btn,
+.uv-cat-pill,
+.uv-dest-item,
+.uv-drawer-input,
+.uv-bookmark-btn {
+  border-radius: 2px !important;
+}
+
+.uv-card-icon-btn.is-gold {
+  color: var(--uv-accent) !important;
+  border-color: var(--uv-accent-border) !important;
+  background: var(--uv-accent-soft) !important;
+}
+
+.uv-cat-pill.active,
+.uv-dest-item.active {
+  border-color: var(--uv-accent-border) !important;
+  background: var(--uv-accent-soft) !important;
+  color: var(--uv-accent) !important;
+}
+
+/* Tour Sheet & Minimal Instrument Player */
+.uv-tour-sheet {
+  background: rgba(3, 4, 8, 0.96) !important;
+  border-color: rgba(255, 255, 255, 0.16) !important;
+  border-top: 2px solid var(--uv-accent) !important;
+}
+
+.uv-tour-resume,
+.uv-tour-option,
+.uv-tour-chip {
+  border-radius: 2px !important;
+}
+
+.uv-tour-resume {
+  background: var(--uv-accent-soft) !important;
+  border-color: var(--uv-accent-border) !important;
+}
+
+.uv-tour-resume-step {
+  color: var(--uv-accent) !important;
+}
+
+.uv-tour-option:hover,
+.uv-tour-option.active,
+.uv-tour-chip:hover,
+.uv-tour-chip.active {
+  border-color: var(--uv-accent-border) !important;
+  background: var(--uv-accent-soft) !important;
+}
+
+.uv-tour-player {
+  border-color: rgba(255, 255, 255, 0.16) !important;
+  border-top: 2px solid var(--uv-accent) !important;
+  background: rgba(3, 4, 8, 0.92) !important;
+}
+
+.uv-tp-route,
+.uv-tp-paused-pill,
+.uv-tp-detail-btn {
+  color: var(--uv-accent) !important;
+}
+
+.uv-tp-ch-pill,
+.uv-tp-ctrl-btn,
+.uv-tp-speed-btn,
+.uv-tp-detail-btn,
+.uv-tp-play-btn,
+.uv-tp-icon-btn,
+.uv-tp-paused-pill {
+  border-radius: 2px !important;
+}
+
+.uv-tp-ch-pill.active,
+.uv-tp-detail-btn,
+.uv-tp-paused-pill {
+  border-color: var(--uv-accent-border) !important;
+  background: var(--uv-accent-soft) !important;
+}
+
+.uv-tp-play-btn {
+  border-color: var(--uv-accent-border) !important;
+  background: var(--uv-accent-soft) !important;
+  color: var(--uv-accent) !important;
+}
+
+.uv-tp-play-btn.is-playing {
+  background: var(--uv-accent) !important;
+  border-color: var(--uv-accent) !important;
+  color: #020305 !important;
+}
+
+.uv-tp-progress-fill,
+.uv-tp-progress-static {
+  background: var(--uv-accent) !important;
+}
+
+.uv-loading-overlay {
+  background: #000000 !important;
+}
+
+.uv-loading-bar-fill {
+  background: #f5f6f8 !important;
+}
+
+.uv-loading-cancel {
+  border-radius: 2px !important;
+}
+
+

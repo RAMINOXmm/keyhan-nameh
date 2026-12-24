@@ -14,10 +14,11 @@ import {
   Sparkles,
   Telescope,
 } from 'lucide-react';
-import { useState } from 'react';
+import { useState, type CSSProperties } from 'react';
 import { CATEGORIES } from '../data/categories';
 import { ALL_OBJECTS } from '../data/catalog';
 import type { CosmicObject } from '../types/cosmos';
+import { getObjectAccent, hexWithAlpha } from '../utils/accent';
 import {
   describeTemperature,
   formatLightTravel,
@@ -50,6 +51,14 @@ export function ObjectDetail({
 }: ObjectDetailProps) {
   const [activeTab, setActiveTab] = useState<DetailTab>('overview');
 
+  const accent = getObjectAccent(object);
+  const accentStyle = {
+    '--accent': accent,
+    '--accent-soft': hexWithAlpha(accent, 0.12),
+    '--accent-border': hexWithAlpha(accent, 0.42),
+    '--accent-glow': hexWithAlpha(accent, 0.18),
+  } as CSSProperties;
+
   const catMeta = CATEGORIES.find((c) => c.id === object.category);
   const sameCategory = ALL_OBJECTS.filter((o) => o.category === object.category);
   const catIndex = sameCategory.findIndex((o) => o.id === object.id);
@@ -76,14 +85,18 @@ export function ObjectDetail({
   const earthRatioLog = Math.max(8, Math.min(100, (Math.log10(earthRadius + 1) / Math.log10(2e10)) * 100));
 
   return (
-    <div className="container detail-page">
+    <div className="container detail-page" style={accentStyle}>
       <div className="back-bar">
         <button className="ghost-btn" onClick={onBack}>
-          <ArrowRight size={16} />
+          <ArrowRight size={15} />
           <span>بازگشت</span>
         </button>
-        <span style={{ fontSize: 12.5, color: 'var(--text-muted)' }}>
-          {catMeta?.name} {object.catalogId ? `• ${object.catalogId}` : ''}
+        <span className="detail-breadcrumb">
+          <span className="detail-crumb-dot" aria-hidden="true" />
+          <span>{catMeta?.name}</span>
+          {object.catalogId && (
+            <span className="mono-readout detail-crumb-code">{object.catalogId}</span>
+          )}
         </span>
       </div>
 
@@ -272,8 +285,8 @@ export function ObjectDetail({
                   {object.sections.structure}
                 </p>
               </section>
-              <section className="panel" style={{ borderColor: 'rgba(229, 181, 103, 0.28)' }}>
-                <h2 className="panel-title" style={{ color: 'var(--gold)' }}>
+              <section className="panel panel-accent">
+                <h2 className="panel-title" style={{ color: 'var(--accent)' }}>
                   <Eye size={17} />
                   اگر نزدیکش بودیم چه می‌دیدیم؟
                 </h2>

@@ -29,6 +29,7 @@ import {
   useMemo,
   useRef,
   useState,
+  type CSSProperties,
   type KeyboardEvent as ReactKeyboardEvent,
   type PointerEvent as ReactPointerEvent,
   type RefObject,
@@ -44,6 +45,7 @@ import { SCALE_TIERS, UNIVERSE_NODE_MAP } from '../data/universeCoords';
 import type { CategoryId } from '../types/cosmos';
 import type { ProjectedLabel, ScaleTierId, UniverseSnapshot } from '../types/universe';
 import { UniverseEngine } from '../universe/UniverseEngine';
+import { getObjectAccent, hexWithAlpha } from '../utils/accent';
 import { formatLightTravel, toFa } from '../utils/format';
 import './UniverseView.css';
 
@@ -809,8 +811,15 @@ export function UniverseView({
       !(drawerOpen && !isDesktop)
   );
 
+  const uvAccent = getObjectAccent(activeObject);
+  const uvRootStyle = {
+    '--uv-accent': uvAccent,
+    '--uv-accent-soft': hexWithAlpha(uvAccent, 0.14),
+    '--uv-accent-border': hexWithAlpha(uvAccent, 0.48),
+  } as CSSProperties;
+
   return (
-    <div className="uv-root" role="region" aria-label="کاوشگر سه‌بعدی کیهان">
+    <div className="uv-root" style={uvRootStyle} role="region" aria-label="کاوشگر سه‌بعدی کیهان">
       {/* Three.js WebGL canvas host */}
       <div
         ref={hostRef}
@@ -842,8 +851,8 @@ export function UniverseView({
             <button type="button" className="uv-loading-cancel" onClick={onBack}>
               بازگشت به کیهان‌نامه
             </button>
-            <div style={{ fontSize: '10px', color: 'var(--text-muted)', opacity: 0.7 }} dir="ltr">
-              Build v1.6 • Streaming LOD
+            <div className="mono-readout" style={{ fontSize: '10px', color: 'var(--text-muted)', opacity: 0.72 }}>
+              BUILD v1.7 // OBSERVATORY HUD
             </div>
           </div>
         </div>
