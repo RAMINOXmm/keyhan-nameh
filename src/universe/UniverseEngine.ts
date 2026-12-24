@@ -10,7 +10,7 @@ import type {
   UniverseSnapshot,
 } from '../types/universe';
 import { formatFaNumber } from '../utils/format';
-import { createNodeVisual, type NodeVisual } from './objectBuilders';
+import { createNodeVisual, type NodeVisual } from './v2/builders';
 import {
   createDeepStarfield,
   createMilkyWayGalaxy,
@@ -18,11 +18,16 @@ import {
   type MilkyWayVisual,
 } from './skyAndGalaxy';
 import {
-  disposeCachedTextures,
+  acquireV2Texture,
+  disposeAllV2Textures,
+  releaseV2Texture,
+} from './v2/assetManager';
+import { ObservatoryComposer } from './v2/postProcessing';
+import {
+  disposeCachedSprites,
   getCrispStarTexture,
   getTextureQualityTier,
-  releaseTexturesByPrefix,
-} from './textures';
+} from './v2/spriteMaps';
 
 const GALACTIC_CENTER = new THREE.Vector3(0, 0, -1600);
 const MILKY_WAY_FRAME_CENTER = new THREE.Vector3(0, 0, -1350);
@@ -39,33 +44,6 @@ const LABEL_THROTTLE_MS_DESKTOP = 95;
 const LABEL_THROTTLE_MS_MOBILE = 135;
 const SNAPSHOT_THROTTLE_MS = 115;
 const BUILD_CHUNK_BUDGET_MS = 7;
-
-function getTexturePrefixesForNode(node: UniverseNode): string[] {
-  switch (node.id) {
-    case 'earth':
-    case 'moon':
-      return [];
-    case 'mercury':
-    case 'ceres':
-    case 'mars':
-    case 'venus':
-    case 'jupiter':
-    case 'uranus':
-    case 'neptune':
-    case 'pluto':
-      return [node.id];
-    case 'saturn':
-      return ['saturn', 'saturn_ring'];
-    default:
-      break;
-  }
-  if (node.archetype === 'ocean-exo') return [`ocean_${node.id}`];
-  if (node.archetype === 'lava-exo') return [`lava_${node.id}`];
-  if (node.archetype === 'gas-giant' || node.archetype === 'ice-giant') {
-    return [`banded_${node.id}`];
-  }
-  return [];
-}
 
 /**
  * Piecewise exponential mapping between continuous UI zoom (0..100) and camera distance.
@@ -493,6 +471,9 @@ export class UniverseEngine {
   private controls: OrbitControls | null = null;
 
   private readonly deepStarfield: THREE.Group;
+  private skyDome: THREE.Mesh | null = null;
+  private skyDomeMat: THREE.MeshBasicMaterial | null = null;
+  private composer: ObservatoryComposer | null = null;
   private milkyWay: MilkyWayVisual | null = null;
   private solarOrbitLines: THREE.Group | null = null;
   private readonly orbitLineBindings: OrbitLineBinding[] = [];
@@ -681,7 +662,7 @@ export class UniverseEngine {
     this.renderer = renderer;
     renderer.outputColorSpace = THREE.SRGBColorSpace;
     renderer.toneMapping = THREE.ACESFilmicToneMapping;
-    renderer.toneMappingExposure = 1.1;
+    renderer.toneMappingExposure = 1.04;
     renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, this.currentDprCap));
     renderer.setSize(this.viewportWidth, this.viewportHeight);
     renderer.domElement.style.display = 'block';
@@ -718,12 +699,46 @@ export class UniverseEngine {
     const hemiLight = new THREE.HemisphereLight('#96bef5', '#2c251d', 0.56);
     this.scene.add(hemiLight);
 
-    const ambientLight = new THREE.AmbientLight('#71829a', 0.3);
+    const ambientLight = new THREE.AmbientLight('#71829a', 0.34);
     this.scene.add(ambientLight);
+
+    // Real 360° Milky Way equirectangular sky dome behind all 3D stars & objects
+    const skyGeo = new THREE.SphereGeometry(1800, 40, 28);
+    const skyMat = new THREE.MeshBasicMaterial({
+      color: '#a8c0e4',
+      side: THREE.BackSide,
+      transparent: true,
+      opacity: 0.34,
+      depthWrite: false,
+      depthTest: false,
+      fog: false,
+    });
+    const skyTex = acquireV2Texture('milky_way_sky', this.maxAnisotropy, (decoded) => {
+      if (this.skyDomeMat) {
+        this.skyDomeMat.map = decoded;
+        this.skyDomeMat.needsUpdate = true;
+      }
+    });
+    skyMat.map = skyTex;
+    this.skyDomeMat = skyMat;
+    const skyDome = new THREE.Mesh(skyGeo, skyMat);
+    skyDome.renderOrder = -1000;
+    skyDome.frustumCulled = false;
+    this.skyDome = skyDome;
+    this.scene.add(skyDome);
 
     // Fast sky starfield renders immediately on frame 0
     this.deepStarfield = createDeepStarfield();
     this.scene.add(this.deepStarfield);
+
+    // Real HDR EffectComposer + UnrealBloomPass + OutputPass (safe auto-fallback)
+    this.composer = new ObservatoryComposer(
+      renderer,
+      this.scene,
+      this.camera,
+      this.viewportWidth,
+      this.viewportHeight
+    );
 
     // 1-draw-call Locator Dots layer for ALL unbuilt distant catalog nodes
     this.initLocatorPoints();
@@ -750,6 +765,9 @@ export class UniverseEngine {
 
     this.updateCameraFramingOffset();
     this.placeCameraAtNode(startId);
+    if (this.skyDome) {
+      this.skyDome.position.copy(this.camera.position);
+    }
 
     this.lastDist = this.camera.position.distanceTo(controls.target);
     this.updateClipPlanes(this.lastDist);
@@ -779,7 +797,7 @@ export class UniverseEngine {
     this.updateNodeVisuals(0, 0.016);
     this.updateProjectedLabels(true);
     try {
-      renderer.render(this.scene, this.camera);
+      this.composer.render();
     } catch (renderErr) {
       const msg =
         renderErr instanceof Error
@@ -940,11 +958,6 @@ export class UniverseEngine {
         if (hitIdx >= 0) this.hitMeshes.splice(hitIdx, 1);
         this.nodeRuntimes.splice(i, 1);
         this.runtimeMap.delete(rt.node.id);
-
-        const texPrefixes = getTexturePrefixesForNode(rt.node);
-        if (texPrefixes.length > 0) {
-          releaseTexturesByPrefix(texPrefixes);
-        }
       }
     }
 
@@ -1404,6 +1417,10 @@ export class UniverseEngine {
     }
     this.renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, this.currentDprCap));
     this.renderer.setSize(this.viewportWidth, this.viewportHeight);
+    if (this.composer) {
+      this.composer.setSize(this.viewportWidth, this.viewportHeight);
+      this.composer.setBloomStrength(mode === 'ultra' ? 0.36 : mode === 'high' ? 0.28 : this.isMobileDevice ? 0.24 : 0.32);
+    }
     this.emaFrameMs = 16.6;
     this.lastDprCheckMs = performance.now();
     this.updateProjectedLabels(true);
@@ -1515,8 +1532,18 @@ export class UniverseEngine {
     this.hitGeo.dispose();
     this.hitMat.dispose();
 
-    // Dispose deep starfield, Milky Way galaxy, Solar orbit lines & Asteroid Belt
+    // Dispose deep starfield, sky dome, Milky Way galaxy, Solar orbit lines & Asteroid Belt
     this.disposeObjectTree(this.deepStarfield);
+    if (this.skyDome) {
+      this.scene.remove(this.skyDome);
+      this.skyDome.geometry.dispose();
+      this.skyDome = null;
+    }
+    if (this.skyDomeMat) {
+      this.skyDomeMat.dispose();
+      this.skyDomeMat = null;
+      releaseV2Texture('milky_way_sky');
+    }
     if (this.milkyWay) {
       this.milkyWay.dispose();
       this.milkyWay = null;
@@ -1528,8 +1555,14 @@ export class UniverseEngine {
     this.orbitLineBindings.length = 0;
     this.asteroidBelt = null;
 
-    // Clear shared procedural canvas textures cache cleanly (safe for React StrictMode remounts)
-    disposeCachedTextures();
+    if (this.composer) {
+      this.composer.dispose();
+      this.composer = null;
+    }
+
+    // Clear shared optical sprites & v2 photographic texture cache (safe for React StrictMode remounts)
+    disposeCachedSprites();
+    disposeAllV2Textures();
 
     if (this.renderer) {
       this.renderer.dispose();
@@ -2321,6 +2354,7 @@ export class UniverseEngine {
 
     this.renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, this.currentDprCap));
     this.renderer.setSize(width, height);
+    this.composer?.setSize(width, height);
     this.updateProjectedLabels(true);
   }
 
@@ -2347,6 +2381,7 @@ export class UniverseEngine {
           this.currentDprCap = Math.max(1.0, this.currentDprCap - 0.25);
           this.renderer.setPixelRatio(Math.min(devDpr, this.currentDprCap));
           this.renderer.setSize(this.viewportWidth, this.viewportHeight);
+          this.composer?.setSize(this.viewportWidth, this.viewportHeight);
         }
       }
     }
@@ -2496,8 +2531,15 @@ export class UniverseEngine {
     }
 
     if (this.disposed || !this.renderer) return;
+    if (this.skyDome) {
+      this.skyDome.position.copy(this.camera.position);
+    }
     try {
-      this.renderer.render(this.scene, this.camera);
+      if (this.composer) {
+        this.composer.render();
+      } else {
+        this.renderer.render(this.scene, this.camera);
+      }
     } catch (renderErr) {
       if (this.rafId !== null) {
         cancelAnimationFrame(this.rafId);

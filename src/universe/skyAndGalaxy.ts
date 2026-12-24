@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import type { UniverseNode } from '../types/universe';
-import { getCrispStarTexture, getGlowTexture, getNebulaPuffTexture, isMobileDevice } from './textures';
+import { getCrispStarTexture, getGlowTexture, getNebulaPuffTexture, isMobileDevice } from './v2/spriteMaps';
 
 /**
  * Background cosmos builders:

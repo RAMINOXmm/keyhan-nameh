@@ -15,7 +15,7 @@ import { ALL_OBJECTS, OBJECTS_BY_ID } from './data/catalog';
 import type { CategoryId } from './types/cosmos';
 import { toFa } from './utils/format';
 
-export const APP_BUILD_TAG = 'v1.8';
+export const APP_BUILD_TAG = 'v2.0';
 
 const STORAGE_KEY = 'keyhan-nameh-bookmarks-v1';
 

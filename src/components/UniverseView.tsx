@@ -852,7 +852,7 @@ export function UniverseView({
               بازگشت به کیهان‌نامه
             </button>
             <div className="mono-readout" style={{ fontSize: '10px', color: 'var(--text-muted)', opacity: 0.72 }}>
-              BUILD v1.8 // 2K OPTICS
+              BUILD v2.0 // REAL NASA + JWST
             </div>
           </div>
         </div>
