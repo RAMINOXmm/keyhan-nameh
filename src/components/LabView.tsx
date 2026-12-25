@@ -1,7 +1,7 @@
-import { Globe, Orbit, Ruler, Sparkles } from 'lucide-react';
+import { Globe, Orbit, Sparkles } from 'lucide-react';
 import { useMemo, useState } from 'react';
-import { SCALE_OBJECTS } from '../data/catalog';
-import { formatFaNumber, formatRadiusKm, formatRatio, toFa } from '../utils/format';
+import { formatFaNumber } from '../utils/format';
+import { ScaleComparator } from './ScaleComparator';
 
 interface LabViewProps {
   onOpenUniverse: (objectId?: string) => void;
@@ -74,29 +74,8 @@ function getEvolution(mass: number): EvolutionOutcome {
 
 export function LabView({ onOpenUniverse }: LabViewProps) {
   const [mass, setMass] = useState(1);
-  const [objAId, setObjAId] = useState('earth');
-  const [objBId, setObjBId] = useState('ton-618');
 
   const evo = useMemo(() => getEvolution(mass), [mass]);
-
-  const objA = SCALE_OBJECTS.find((o) => o.id === objAId) ?? SCALE_OBJECTS[0];
-  const objB = SCALE_OBJECTS.find((o) => o.id === objBId) ?? SCALE_OBJECTS[1];
-
-  const radA = objA.scale!.radiusKm;
-  const radB = objB.scale!.radiusKm;
-  const maxR = Math.max(radA, radB);
-  const minR = Math.min(radA, radB);
-  const ratio = maxR / minR;
-
-  // Logarithmic visual sizing so both tiny & huge objects stay cleanly visible
-  const logA = Math.log10(radA + 1);
-  const logB = Math.log10(radB + 1);
-  const logMax = Math.max(logA, logB, 1);
-  const sizeA = Math.max(24, (logA / logMax) * 148);
-  const sizeB = Math.max(24, (logB / logMax) * 148);
-
-  const bigger = radA >= radB ? objA : objB;
-  const smaller = radA >= radB ? objB : objA;
 
   return (
     <div className="container">
@@ -220,106 +199,12 @@ export function LabView({ onOpenUniverse }: LabViewProps) {
         </section>
 
         {/* 2. Cosmic Scale Comparator */}
-        <section className="panel">
-          <h2 className="panel-title">
-            <Ruler size={18} />
-            ۲. مقایسه‌گر مقیاس کیهانی
-          </h2>
-
-          <div className="compare-controls">
-            <div>
-              <label style={{ fontSize: 12, color: 'var(--text-muted)', display: 'block', marginBottom: 6 }}>
-                جرم اول
-              </label>
-              <select
-                className="select-ctrl"
-                style={{ width: '100%' }}
-                value={objAId}
-                onChange={(e) => setObjAId(e.target.value)}
-              >
-                {SCALE_OBJECTS.map((o) => (
-                  <option key={o.id} value={o.id}>
-                    {o.name} ({o.englishName})
-                  </option>
-                ))}
-              </select>
-            </div>
-            <div>
-              <label style={{ fontSize: 12, color: 'var(--text-muted)', display: 'block', marginBottom: 6 }}>
-                جرم دوم
-              </label>
-              <select
-                className="select-ctrl"
-                style={{ width: '100%' }}
-                value={objBId}
-                onChange={(e) => setObjBId(e.target.value)}
-              >
-                {SCALE_OBJECTS.map((o) => (
-                  <option key={o.id} value={o.id}>
-                    {o.name} ({o.englishName})
-                  </option>
-                ))}
-              </select>
-            </div>
-          </div>
-
-          <div className="compare-stage">
-            <div className="scale-sphere-wrap">
-              <div
-                className="scale-circle"
-                style={{
-                  width: sizeA,
-                  height: sizeA,
-                  background: objA.scale!.isBlackHole
-                    ? '#020308'
-                    : `radial-gradient(circle at 35% 32%, #ffffff40, ${objA.scale!.color} 58%, #05070c 100%)`,
-                  borderColor: objA.scale!.isBlackHole ? '#e5b567' : 'rgba(255,255,255,0.2)',
-                  borderWidth: objA.scale!.isBlackHole ? 2.5 : 1,
-                }}
-              />
-              <div>
-                <div style={{ fontWeight: 700, fontSize: 14 }}>{objA.name}</div>
-                <div style={{ fontSize: 12, color: 'var(--text-muted)' }}>{formatRadiusKm(radA)}</div>
-              </div>
-            </div>
-
-            <div className="scale-sphere-wrap">
-              <div
-                className="scale-circle"
-                style={{
-                  width: sizeB,
-                  height: sizeB,
-                  background: objB.scale!.isBlackHole
-                    ? '#020308'
-                    : `radial-gradient(circle at 35% 32%, #ffffff40, ${objB.scale!.color} 58%, #05070c 100%)`,
-                  borderColor: objB.scale!.isBlackHole ? '#e5b567' : 'rgba(255,255,255,0.2)',
-                  borderWidth: objB.scale!.isBlackHole ? 2.5 : 1,
-                }}
-              />
-              <div>
-                <div style={{ fontWeight: 700, fontSize: 14 }}>{objB.name}</div>
-                <div style={{ fontSize: 12, color: 'var(--text-muted)' }}>{formatRadiusKm(radB)}</div>
-              </div>
-            </div>
-          </div>
-
-          <div className="ratio-banner">
-            {radA === radB ? (
-              <span>هر دو جرم هم‌اندازه انتخاب شده‌اند.</span>
-            ) : (
-              <span>
-                شعاع <strong>{bigger.name}</strong> حدود <strong>{formatRatio(ratio)} برابر</strong> شعاع{' '}
-                <strong>{smaller.name}</strong> است{' '}
-                <span style={{ fontSize: 12, color: 'var(--text-muted)' }}>
-                  (نمایش دایره‌ها لگاریتمی است تا هر دو دیده شوند).
-                </span>
-              </span>
-            )}
-          </div>
-          <p style={{ fontSize: 11.5, color: 'var(--text-muted)', marginTop: 8 }}>
-            نکته: برای تپ‌اخترها شعاع فیزیکی و برای سیاهچاله‌ها شعاع افق رویداد (شوارتزشیلد) مقایسه شده است. جرم‌های انتخاب‌شده تا {toFa(SCALE_OBJECTS.length)} مورد شامل زمین تا TON 618 را پوشش می‌دهند.
-          </p>
-        </section>
+        <ScaleComparator
+          defaultA="mercury"
+          defaultB="ton-618"
+          title="۲. مقایسه‌گر مقیاس واقعی کیهانی"
+          onOpenUniverse={onOpenUniverse}
+        />
 
         {/* 3. Live 3D Universe Explorer Integration */}
         <section className="editorial-banner">

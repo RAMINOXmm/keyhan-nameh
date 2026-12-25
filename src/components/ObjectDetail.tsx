@@ -11,12 +11,15 @@ import {
   Layers,
   Orbit,
   Ruler,
+  Scale,
+  ShieldCheck,
   Sparkles,
   Telescope,
 } from 'lucide-react';
 import { useLayoutEffect, useState, type CSSProperties } from 'react';
 import { CATEGORIES } from '../data/categories';
 import { ALL_OBJECTS } from '../data/catalog';
+import { DATA_VERIFIED_FULL, OBSERVATORY_PHOTOS } from '../data/observatoryPhotos';
 import type { CosmicObject } from '../types/cosmos';
 import { getObjectAccent, hexWithAlpha } from '../utils/accent';
 import {
@@ -27,6 +30,7 @@ import {
   toFa,
 } from '../utils/format';
 import { ObjectCard } from './ObjectCard';
+import { ScaleComparator } from './ScaleComparator';
 
 interface ObjectDetailProps {
   object: CosmicObject;
@@ -50,6 +54,11 @@ export function ObjectDetail({
   onOpenUniverse,
 }: ObjectDetailProps) {
   const [activeTab, setActiveTab] = useState<DetailTab>('overview');
+  const [heroMode, setHeroMode] = useState<'sim' | 'real'>('sim');
+  const [showScalePanel, setShowScalePanel] = useState(false);
+
+  const realPhoto = OBSERVATORY_PHOTOS[object.id] ?? null;
+  const activeHeroSrc = heroMode === 'real' && realPhoto ? realPhoto.url : object.image;
 
   useLayoutEffect(() => {
     try {
@@ -116,9 +125,86 @@ export function ObjectDetail({
 
       {/* Hero Banner */}
       <section className="detail-hero">
-        <img src={object.image} alt={object.name} />
+        <img
+          src={activeHeroSrc}
+          alt={heroMode === 'real' && realPhoto ? `${object.name} — عکس واقعی ${realPhoto.instrument}` : object.name}
+          style={heroMode === 'real' && realPhoto ? { objectFit: 'contain', background: '#020305' } : undefined}
+        />
         <div className="detail-hero-scrim" />
+
+        {realPhoto && (
+          <div
+            style={{
+              position: 'absolute',
+              top: 14,
+              left: 14,
+              zIndex: 3,
+              display: 'inline-flex',
+              border: '1px solid rgba(255,255,255,0.22)',
+              borderRadius: 'var(--radius-sm)',
+              background: 'rgba(4,6,10,0.82)',
+              backdropFilter: 'blur(8px)',
+              overflow: 'hidden',
+            }}
+            role="group"
+            aria-label="مقایسه عکس واقعی تلسکوپ و تصویر شبیه‌ساز"
+          >
+            <button
+              type="button"
+              onClick={() => setHeroMode('sim')}
+              style={{
+                padding: '6px 11px',
+                fontSize: 11.5,
+                fontWeight: heroMode === 'sim' ? 700 : 500,
+                border: 'none',
+                cursor: 'pointer',
+                background: heroMode === 'sim' ? '#f5f6f8' : 'transparent',
+                color: heroMode === 'sim' ? '#020305' : '#e2e8f0',
+              }}
+            >
+              شبیه‌ساز / هنری
+            </button>
+            <button
+              type="button"
+              onClick={() => setHeroMode('real')}
+              style={{
+                padding: '6px 11px',
+                fontSize: 11.5,
+                fontWeight: heroMode === 'real' ? 700 : 500,
+                border: 'none',
+                cursor: 'pointer',
+                background: heroMode === 'real' ? 'var(--teal)' : 'transparent',
+                color: heroMode === 'real' ? '#020305' : '#e2e8f0',
+              }}
+            >
+              عکس واقعی تلسکوپ
+            </button>
+          </div>
+        )}
+
         <div className="detail-hero-body">
+          {heroMode === 'real' && realPhoto && (
+            <div
+              style={{
+                display: 'inline-flex',
+                flexWrap: 'wrap',
+                alignItems: 'center',
+                gap: 8,
+                padding: '5px 10px',
+                marginBottom: 10,
+                borderRadius: 2,
+                border: '1px solid rgba(79,209,197,0.38)',
+                background: 'rgba(6,16,18,0.82)',
+                fontSize: 11.5,
+                color: '#d8f7f3',
+              }}
+            >
+              <Telescope size={13} style={{ color: 'var(--teal)' }} />
+              <strong className="ltr">{realPhoto.instrument}</strong>
+              <span>• {realPhoto.agency} ({realPhoto.year})</span>
+              <span>— {realPhoto.caption}</span>
+            </div>
+          )}
           <p className="detail-kicker">
             {object.subtype} {object.yearTag ? `• کشف برجسته ${object.yearTag}` : ''}
           </p>
@@ -142,9 +228,31 @@ export function ObjectDetail({
               <Bookmark size={16} fill={isBookmarked ? 'currentColor' : 'none'} />
               {isBookmarked ? 'نشان‌شده است' : 'افزودن به نشان‌شده‌ها'}
             </button>
+            {object.scale && (
+              <button
+                type="button"
+                className="btn-secondary"
+                onClick={() => setShowScalePanel((prev) => !prev)}
+              >
+                <Scale size={16} />
+                {showScalePanel ? 'بستن مقایسه مقیاس' : 'مقایسه مقیاس واقعی'}
+              </button>
+            )}
           </div>
         </div>
       </section>
+
+      {showScalePanel && object.scale && (
+        <div style={{ marginBottom: 20 }}>
+          <ScaleComparator
+            defaultA={object.id}
+            defaultB={object.id === 'earth' ? 'jupiter' : object.id === 'sun' ? 'uy-scuti' : 'earth'}
+            title={`مقایسه مقیاس ${object.name} با سایر اجرام`}
+            onOpenUniverse={onOpenUniverse}
+            compact
+          />
+        </div>
+      )}
 
       {/* Top 3-Metric Quick Snapshot — answers the 3 instinctive questions immediately */}
       <section className="detail-snapshot-strip" aria-label="خلاصه فوری جرم">
@@ -410,7 +518,34 @@ export function ObjectDetail({
             </section>
 
             <section className="panel">
-              <h2 className="panel-title">منابع رسمی علمی</h2>
+              <div
+                style={{
+                  display: 'flex',
+                  flexWrap: 'wrap',
+                  alignItems: 'center',
+                  justifyContent: 'space-between',
+                  gap: 8,
+                  marginBottom: 10,
+                }}
+              >
+                <h2 className="panel-title" style={{ marginBottom: 0 }}>منابع رسمی علمی</h2>
+                <span
+                  style={{
+                    display: 'inline-flex',
+                    alignItems: 'center',
+                    gap: 5,
+                    fontSize: 11,
+                    color: 'var(--teal)',
+                    border: '1px solid rgba(79,209,197,0.34)',
+                    background: 'rgba(79,209,197,0.07)',
+                    padding: '2px 8px',
+                    borderRadius: 2,
+                  }}
+                >
+                  <ShieldCheck size={12} />
+                  آخرین راستی‌آزمایی: {DATA_VERIFIED_FULL}
+                </span>
+              </div>
               <div className="source-list">
                 {object.sources.map((src) => (
                   <a

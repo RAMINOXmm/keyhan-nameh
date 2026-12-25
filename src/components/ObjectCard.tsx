@@ -1,7 +1,8 @@
-import { Bookmark, Scale } from 'lucide-react';
+import { Bookmark, Scale, ShieldCheck } from 'lucide-react';
 import type { CSSProperties } from 'react';
 import type { CosmicObject } from '../types/cosmos';
 import { CATEGORIES } from '../data/categories';
+import { DATA_VERIFIED_LABEL, getPrimarySourceBadge } from '../data/observatoryPhotos';
 import { getObjectAccent, hexWithAlpha } from '../utils/accent';
 
 interface ObjectCardProps {
@@ -106,6 +107,27 @@ export function ObjectCard({
             <strong>{object.discovery.year}</strong>
           </span>
           <span className="obj-meta-dist">{object.distance.label.split('(')[0].trim()}</span>
+        </div>
+        <div
+          style={{
+            display: 'flex',
+            alignItems: 'center',
+            justifyContent: 'space-between',
+            gap: 6,
+            marginTop: 6,
+            paddingTop: 6,
+            borderTop: '1px solid rgba(255,255,255,0.06)',
+            fontSize: 10.5,
+            color: 'var(--text-muted)',
+          }}
+        >
+          <span style={{ display: 'inline-flex', alignItems: 'center', gap: 4 }}>
+            <ShieldCheck size={11} style={{ color: 'var(--teal)' }} />
+            تأیید: {DATA_VERIFIED_LABEL}
+          </span>
+          <span className="mono-readout" style={{ fontSize: 10, color: 'var(--text-secondary)' }}>
+            {getPrimarySourceBadge(object.sources[0]?.label)}
+          </span>
         </div>
       </div>
     </article>

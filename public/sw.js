@@ -1,6 +1,6 @@
 /* Keyhan-Nameh v2.2 Service Worker — Tier-Aware Offline PWA Cache */
 
-const CACHE_VERSION = 'v2.5';
+const CACHE_VERSION = 'v2.6';
 const SHELL_CACHE = `kn-shell-${CACHE_VERSION}`;
 const STANDARD_CACHE = `kn-assets-standard-${CACHE_VERSION}`;
 const ULTRA_CACHE = `kn-assets-ultra-${CACHE_VERSION}`;

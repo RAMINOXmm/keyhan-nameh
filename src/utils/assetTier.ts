@@ -4,7 +4,7 @@ export type AssetTier = 'standard' | 'ultra';
 
 export const TIER_STORAGE_KEY = 'keyhan-nameh-asset-tier-v1';
 export const ULTRA_MAP_STORAGE_KEY = 'keyhan-nameh-ultra-map-v1';
-export const CACHE_VERSION = 'v2.5';
+export const CACHE_VERSION = 'v2.6';
 export const SHELL_CACHE = `kn-shell-${CACHE_VERSION}`;
 export const STANDARD_CACHE = `kn-assets-standard-${CACHE_VERSION}`;
 export const ULTRA_CACHE = `kn-assets-ultra-${CACHE_VERSION}`;
