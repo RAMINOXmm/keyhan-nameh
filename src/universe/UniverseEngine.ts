@@ -13,6 +13,7 @@ import { formatFaNumber } from '../utils/format';
 import { createNodeVisual, type NodeVisual } from './v2/builders';
 import {
   createDeepStarfield,
+  createInterstellarClusters,
   createMilkyWayGalaxy,
   createSolarOrbitLines,
   type MilkyWayVisual,
@@ -472,6 +473,7 @@ export class UniverseEngine {
   private controls: OrbitControls | null = null;
 
   private readonly deepStarfield: THREE.Group;
+  private readonly interstellarClusters: THREE.Group;
   private skyDome: THREE.Mesh | null = null;
   private skyDomeMat: THREE.MeshBasicMaterial | null = null;
   private composer: ObservatoryComposer | null = null;
@@ -732,6 +734,8 @@ export class UniverseEngine {
     // Fast sky starfield renders immediately on frame 0
     this.deepStarfield = createDeepStarfield();
     this.scene.add(this.deepStarfield);
+    this.interstellarClusters = createInterstellarClusters();
+    this.scene.add(this.interstellarClusters);
 
     // Real HDR EffectComposer + UnrealBloomPass + OutputPass (safe auto-fallback)
     this.composer = new ObservatoryComposer(
@@ -1543,6 +1547,7 @@ export class UniverseEngine {
 
     // Dispose deep starfield, sky dome, Milky Way galaxy, Solar orbit lines & Asteroid Belt
     this.disposeObjectTree(this.deepStarfield);
+    this.disposeObjectTree(this.interstellarClusters);
     if (this.skyDome) {
       this.scene.remove(this.skyDome);
       this.skyDome.geometry.dispose();

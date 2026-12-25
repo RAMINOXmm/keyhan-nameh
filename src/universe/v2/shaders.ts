@@ -1116,3 +1116,99 @@ export function createEclipseShadowMaterial(
     blending: THREE.NormalBlending,
   });
 }
+
+/**
+ * Volumetric Depth-Map Parallax shader for real JWST / Hubble / Chandra nebulae (GLSL ES 1.00).
+ * Combines smooth CPU vertex displacement (built from the real photo's luminance depth field)
+ * with fragment-space parallax occlusion shifts so pillars & gas filaments shift convincingly
+ * in 3D as you orbit, with soft elliptical feathering (zero square borders).
+ */
+export function createDepthNebulaMaterial(
+  tex: THREE.Texture,
+  options?: {
+    brightness?: number;
+    edgeStart?: number;
+    edgeEnd?: number;
+    lumaKey?: number;
+    parallaxStrength?: number;
+    additive?: boolean;
+    opacity?: number;
+  }
+): THREE.ShaderMaterial {
+  const additive = options?.additive ?? true;
+  return new THREE.ShaderMaterial({
+    uniforms: {
+      uMap: { value: tex },
+      uBrightness: { value: options?.brightness ?? 1.08 },
+      uEdgeStart: { value: options?.edgeStart ?? 0.5 },
+      uEdgeEnd: { value: options?.edgeEnd ?? 0.96 },
+      uLumaKey: { value: options?.lumaKey ?? 0.04 },
+      uParallax: { value: options?.parallaxStrength ?? 0.045 },
+      uOpacity: { value: options?.opacity ?? 1.0 },
+    },
+    vertexShader: /* glsl */ `
+      varying vec2 vUv;
+      varying vec3 vLocalView;
+      void main() {
+        vUv = uv;
+        vec4 wp = modelMatrix * vec4(position, 1.0);
+        vec3 toCamWorld = normalize(cameraPosition - wp.xyz);
+        // Approximate local view vector without requiring GLSL ES 3.00 inverse()
+        mat3 rot = mat3(modelMatrix);
+        vLocalView = normalize(vec3(
+          dot(toCamWorld, rot[0]),
+          dot(toCamWorld, rot[1]),
+          dot(toCamWorld, rot[2])
+        ));
+        gl_Position = projectionMatrix * viewMatrix * wp;
+      }
+    `,
+    fragmentShader: /* glsl */ `
+      uniform sampler2D uMap;
+      uniform float uBrightness;
+      uniform float uEdgeStart;
+      uniform float uEdgeEnd;
+      uniform float uLumaKey;
+      uniform float uParallax;
+      uniform float uOpacity;
+      varying vec2 vUv;
+      varying vec3 vLocalView;
+
+      void main() {
+        vec2 p = vUv * 2.0 - 1.0;
+        float dist = length(p);
+        float rectFade = smoothstep(1.0, 0.70, max(abs(p.x), abs(p.y)));
+        float radialFade = 1.0 - smoothstep(uEdgeStart, uEdgeEnd, dist);
+        float mask = radialFade * rectFade;
+        if (mask < 0.004) discard;
+
+        // 3-tap luminance-based parallax occlusion shift along local view ray
+        vec2 viewDir = vLocalView.xy / max(0.35, abs(vLocalView.z));
+        viewDir = clamp(viewDir, vec2(-1.6), vec2(1.6));
+
+        vec2 uv0 = vUv;
+        vec3 s0 = texture2D(uMap, uv0).rgb;
+        float d0 = dot(s0, vec3(0.299, 0.587, 0.114));
+
+        vec2 uv1 = clamp(vUv - viewDir * (d0 - 0.35) * uParallax * 0.65, 0.01, 0.99);
+        vec3 s1 = texture2D(uMap, uv1).rgb;
+        float d1 = dot(s1, vec3(0.299, 0.587, 0.114));
+
+        vec2 uv2 = clamp(vUv - viewDir * ((d0 + d1) * 0.5 - 0.35) * uParallax, 0.01, 0.99);
+        vec3 col = texture2D(uMap, uv2).rgb * uBrightness;
+
+        float lum = dot(col, vec3(0.299, 0.587, 0.114));
+        float lumaAlpha = smoothstep(uLumaKey, uLumaKey + 0.19, lum);
+        // Subtle grazing-angle fade prevents sharp cardboard sliver when looking perfectly edge-on
+        float face = smoothstep(0.06, 0.42, abs(vLocalView.z));
+        float alpha = mask * (0.26 + 0.74 * lumaAlpha) * (0.38 + 0.62 * face) * uOpacity;
+        if (alpha < 0.004) discard;
+        gl_FragColor = vec4(col, alpha);
+      }
+    `,
+    transparent: true,
+    depthWrite: false,
+    blending: additive ? THREE.AdditiveBlending : THREE.NormalBlending,
+    side: THREE.DoubleSide,
+  });
+}

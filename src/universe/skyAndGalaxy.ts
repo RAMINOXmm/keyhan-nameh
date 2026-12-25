@@ -594,3 +594,145 @@ export function createSolarOrbitLines(nodes: UniverseNode[]): THREE.Group {
 
   return group;
 }
+
+/**
+ * Adds 12 real-inspired Open Star Clusters (young blue-white loose swarms with faint
+ * reflection nebulosity) and Globular Star Clusters (dense golden spherical swarms)
+ * scattered across interstellar space (Tiers 2 & 3) in just 3 batched draw calls.
+ */
+export function createInterstellarClusters(): THREE.Group {
+  const group = new THREE.Group();
+  const rng = mulberry32(90210);
+  const mobile = isMobileDevice();
+
+  // 6 Open Clusters (Pleiades, Hyades, Jewel Box, Double Cluster, Beehive, Wild Duck inspired)
+  const openCenters: Array<[number, number, number, number]> = [
+    [290, 42, -310, 44],
+    [-340, -56, 260, 52],
+    [520, 88, 390, 66],
+    [-680, 120, -480, 74],
+    [980, -140, 820, 92],
+    [-1120, 95, 1080, 84],
+  ];
+
+  // 6 Globular Clusters (Omega Centauri, 47 Tuc, M13, M3, M5, M22 inspired)
+  const globularCenters: Array<[number, number, number, number]> = [
+    [1380, 540, -1160, 118],
+    [-1620, -480, 1280, 105],
+    [2150, 760, 980, 132],
+    [-2280, 690, -1420, 126],
+    [820, -780, -1980, 112],
+    [-920, 860, 2120, 122],
+  ];
+
+  const openStarsEach = mobile ? 26 : 52;
+  const globStarsEach = mobile ? 68 : 135;
+
+  // Batched Open Cluster stars
+  const openTotal = openCenters.length * openStarsEach;
+  const oPos = new Float32Array(openTotal * 3);
+  const oCol = new Float32Array(openTotal * 3);
+  const cBlueWhite = new THREE.Color('#c8e4ff');
+  const cHotBlue = new THREE.Color('#7cb8ff');
+  let oIdx = 0;
+  for (const [cx, cy, cz, rad] of openCenters) {
+    for (let i = 0; i < openStarsEach; i++) {
+      const rr = Math.pow(rng(), 0.65) * rad;
+      const th = rng() * Math.PI * 2;
+      const ph = Math.acos(2 * rng() - 1);
+      oPos[oIdx * 3] = cx + Math.sin(ph) * Math.cos(th) * rr;
+      oPos[oIdx * 3 + 1] = cy + Math.cos(ph) * rr * 0.68;
+      oPos[oIdx * 3 + 2] = cz + Math.sin(ph) * Math.sin(th) * rr;
+      const mc = cBlueWhite.clone().lerp(cHotBlue, rng());
+      oCol[oIdx * 3] = mc.r;
+      oCol[oIdx * 3 + 1] = mc.g;
+      oCol[oIdx * 3 + 2] = mc.b;
+      oIdx++;
+    }
+  }
+  const oGeo = new THREE.BufferGeometry();
+  oGeo.setAttribute('position', new THREE.BufferAttribute(oPos, 3));
+  oGeo.setAttribute('color', new THREE.BufferAttribute(oCol, 3));
+  group.add(
+    new THREE.Points(
+      oGeo,
+      new THREE.PointsMaterial({
+        map: getCrispStarTexture(),
+        size: mobile ? 9.5 : 8.2,
+        vertexColors: true,
+        transparent: true,
+        opacity: 0.85,
+        depthWrite: false,
+        blending: THREE.AdditiveBlending,
+      })
+    )
+  );
+
+  // Batched soft reflection-nebula dust puffs behind Open Clusters
+  const puffPos = new Float32Array(openCenters.length * 3);
+  for (let i = 0; i < openCenters.length; i++) {
+    puffPos[i * 3] = openCenters[i][0];
+    puffPos[i * 3 + 1] = openCenters[i][1];
+    puffPos[i * 3 + 2] = openCenters[i][2];
+  }
+  const puffGeo = new THREE.BufferGeometry();
+  puffGeo.setAttribute('position', new THREE.BufferAttribute(puffPos, 3));
+  group.add(
+    new THREE.Points(
+      puffGeo,
+      new THREE.PointsMaterial({
+        map: getNebulaPuffTexture(),
+        color: '#6ca8ff',
+        size: mobile ? 145 : 135,
+        transparent: true,
+        opacity: 0.14,
+        depthWrite: false,
+        blending: THREE.AdditiveBlending,
+      })
+    )
+  );
+
+  // Batched Globular Cluster ancient golden-amber dense spheres
+  const globTotal = globularCenters.length * globStarsEach;
+  const gPos = new Float32Array(globTotal * 3);
+  const gCol = new Float32Array(globTotal * 3);
+  const cGoldCore = new THREE.Color('#fff0cf');
+  const cOldAmber = new THREE.Color('#e0a65c');
+  let gIdx = 0;
+  for (const [cx, cy, cz, rad] of globularCenters) {
+    for (let i = 0; i < globStarsEach; i++) {
+      // Sharp 1/r^2 core concentration characteristic of real globular clusters
+      const u = Math.pow(rng(), 2.2);
+      const rr = u * rad;
+      const th = rng() * Math.PI * 2;
+      const ph = Math.acos(2 * rng() - 1);
+      gPos[gIdx * 3] = cx + Math.sin(ph) * Math.cos(th) * rr;
+      gPos[gIdx * 3 + 1] = cy + Math.cos(ph) * rr;
+      gPos[gIdx * 3 + 2] = cz + Math.sin(ph) * Math.sin(th) * rr;
+      const mc = cGoldCore.clone().lerp(cOldAmber, Math.min(1, u * 1.4));
+      gCol[gIdx * 3] = mc.r;
+      gCol[gIdx * 3 + 1] = mc.g;
+      gCol[gIdx * 3 + 2] = mc.b;
+      gIdx++;
+    }
+  }
+  const gGeo = new THREE.BufferGeometry();
+  gGeo.setAttribute('position', new THREE.BufferAttribute(gPos, 3));
+  gGeo.setAttribute('color', new THREE.BufferAttribute(gCol, 3));
+  group.add(
+    new THREE.Points(
+      gGeo,
+      new THREE.PointsMaterial({
+        map: getCrispStarTexture(),
+        size: mobile ? 14 : 12,
+        vertexColors: true,
+        transparent: true,
+        opacity: 0.88,
+        depthWrite: false,
+        blending: THREE.AdditiveBlending,
+      })
+    )
+  );
+
+  return group;
+}

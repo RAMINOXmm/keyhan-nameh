@@ -883,7 +883,7 @@ export function UniverseView({
               بازگشت به کیهان‌نامه
             </button>
             <div className="mono-readout" style={{ fontSize: '10px', color: 'var(--text-muted)', opacity: 0.72 }}>
-              BUILD v2.4 // 4K PLANETARY REALISM
+              BUILD v2.5 // DEEP SPACE 3D
             </div>
           </div>
         </div>
