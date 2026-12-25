@@ -1,32 +1,50 @@
-# React + TypeScript + Vite
+# کیهان‌نامه ۳.۰ (Keyhan-Nameh v3.0)
 
-This template provides a minimal setup to get React working in Vite with HMR and some Oxlint rules.
+دایره‌المعارف جامع و تعاملی اخترفیزیک فارسی با **۶۴ جرم کلیدی کیهان**، آرشیو منتخب فراسیاره‌های ناسا، مقایسه مقیاس واقعی و **جهان سه‌بعدی تعاملی (Three.js)** با پشتیبانی ۱۰۰٪ آفلاین.
 
-Currently, two official plugins are available:
+## دانلود و اجرای آفلاین روی گوشی اندروید (بدون نیاز به اینترنت یا سایت)
 
-- [@vitejs/plugin-react](https://github.com/vitejs/vite-plugin-react/blob/main/packages/plugin-react) uses [Oxc](https://oxc.rs)
-- [@vitejs/plugin-react-swc](https://github.com/vitejs/vite-plugin-react/blob/main/packages/plugin-react-swc) uses [SWC](https://swc.rs/)
+1. به بخش **[Releases](https://github.com/RAMINOXmm/keyhan-nameh/releases/latest)** در همین مخزن بروید.
+2. فایل **`keyhan_nameh_v3.0.html`** را دانلود کنید.
+3. از بخش **دانلودها (Downloads)** گوشی، فایل را با **Google Chrome** باز کنید.
+   - تمام ۶۴ تصویر، فونت فارسی `Vazirmatn`، ۱۶ عکس واقعی رصدخانه‌ای و بافت‌های سه‌بعدی داخل همین فایل گنجانده شده‌اند.
 
-## React Compiler
+## ویژگی‌های کلیدی `v3.0`
 
-The React Compiler is not enabled on this template because of its impact on dev & build performances. To add it, see [this documentation](https://react.dev/learn/react-compiler/installation).
+- **معماری `PWA` آفلاین و مدیریت کیفیت (`Standard / Ultra`):**
+  - هسته سبک با کد‌اسپلیت واقعی (`three-vendor` و `UniverseView` فقط هنگام باز کردن جهان 3D بارگذاری می‌شوند).
+  - مانیفست فارسی RTL، آیکون‌های نصب اندروید و Service Worker سه‌سطحی (`kn-shell`، `kn-assets-standard`، `kn-assets-ultra`).
+  - انتخاب دو کیفیت در تنظیمات: **`Standard` (`~24.5 MB` بافت `2K`)** و **`Ultra` (`16.43 MB` بافت `4K` منظومه شمسی و راه شیری)**.
+- **سیاهچاله‌های `Kerr Raymarching` واقعی:**
+  - شیدر `GLSL ES 1.00` با خمیدگی زنده نور پس‌زمینه، دیسک برافزایشی حجمی، تقویت داپلر نسبیتی و افق رویداد سیاه خالص (`#000000`).
+  - تفکیک فیزیکی خاموش (`Gaia BH1/BH3/BH21`)، فعال (`Sgr A*`، `M87*`، `Cygnus X-1`، `Holmberg 15A`)، کوازار (`TON 618`، `Phoenix A`) و سه‌گانه (`J0148-4214`).
+  - کلید خاموش/روشن **`Bloom` انتخابی** و نمایش دمای دیسک.
+- **منظومه شمسی واقع‌گرایانه (`4K Ultra` + اقمار واقعی):**
+  - بافت‌های `3840×1920` برای زمین، ابرها، شب، ماه، مریخ، عطارد، زهره، مشتری، زحل، خورشید و راه شیری.
+  - اقمار واقعی: **آیو، اروپا، گانیمد، کالیستو** (مشتری)، **تایتان** با جو متان و **انسلادوس** با فوران یخی (زحل)، و **فوبوس و دیموس** نامنظم (مریخ).
+  - نقشه‌های `Normal` دهانه‌ها، ابرهای دولایه زمین و زهره، و سایه تحلیلی گرفت ماه و زمین.
+- **سحابی‌ها و کهکشان‌های حجمی سه‌بعدی:**
+  - نقشه عمق (`Depth Map`) نرم‌شده و پارالاکس روی ۹ سحابی و بقایای ابرنواختری JWST/Hubble/Chandra.
+  - کهکشان‌های ضخیم سه‌بعدی (`Andromeda M31` و `Whirlpool M51`) و ۱۲ خوشه ستاره‌ای باز و کروی در فضای بین‌ستاره‌ای.
+- **اعتبار علمی و مقایسه مقیاس:**
+  - سوئیچ **`شبیه‌ساز / هنری` ↔ `عکس واقعی تلسکوپ`** برای ۱۶ جرم شاخص (EHT، New Horizons، SDO، JWST، Hubble، Chandra، Gemini South).
+  - ابزار **`ScaleComparator`** با حالت خطی/لگاریتمی و پیش‌تنظیم‌هایی مانند مدار عطارد کنار `TON 618`.
+  - تاریخ راستی‌آزمایی (`دسامبر ۲۰۲۶`) و `81` لینک منبع معتبر `https://`.
+- **تجربه موبایل و پایشگر عملکرد:**
+  - دابل‌تپ برای زوم نرم، صدای کیهانی اختیاری (`Web Audio API`، پیش‌فرض خاموش)، لرزش لمسی اختیاری و نمایشگر زنده `FPS`.
 
-## Expanding the Oxlint configuration
+## اسکریپت‌های توسعه و تولید
 
-If you are developing a production application, we recommend enabling type-aware lint rules by installing `tsrs` and editing `.oxlintrc.json`:
-
-```json
-{
-  "$schema": "./node_modules/oxlint/configuration_schema.json",
-  "plugins": ["react", "typescript", "oxc"],
-  "options": {
-    "typeAware": true
-  },
-  "rules": {
-    "react/rules-of-hooks": "error",
-    "react/only-export-components": ["warn", { "allowConstantExport": true }]
-  }
-}
+```bash
+npm install
+npm run dev              # اجرای محیط توسعه
+npm run lint             # بررسی کیفیت کد با oxlint
+npm run build            # بیلد چندفایلی PWA در dist/
+npm run build:standalone # تولید فایل کامل آفلاین dist-standalone/keyhan_nameh_v3.0.html
+npm run qa               # اجرای ۲۸ گیت خودکار تست کیفیت و VRAM
 ```
 
-See the [Oxlint rules documentation](https://oxc.rs/docs/guide/usage/linter/rules) for the full list of rules and categories.
+چک‌لیست تست روی گوشی واقعی اندرویدی در [QA_CHECKLIST_ANDROID.md](QA_CHECKLIST_ANDROID.md) قرار دارد.
+
+## منابع علمی و بافت‌ها
+NASA Exoplanet Archive • ESA Gaia DR4 • NASA/ESA/CSA JWST • Hubble • Chandra • Event Horizon Telescope • New Horizons • NASA SDO • Solar System Scope (CC BY 4.0)

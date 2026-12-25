@@ -1,12 +1,13 @@
 {
   "name": "keyhan-nameh",
   "private": true,
-  "version": "2.8.0",
+  "version": "3.0.0",
   "type": "module",
   "scripts": {
     "dev": "vite",
     "build": "tsc -b && vite build",
     "build:singlefile": "node -e \"process.env.VITE_SINGLEFILE='1'; require('child_process').execSync('npx tsc -b && npx vite build --outDir dist-singlefile', {stdio:'inherit'})\"",
+    "build:standalone": "node scripts/build-standalone.mjs",
     "lint": "oxlint",
     "preview": "vite preview",
     "qa": "node scripts/qa-audit.mjs"

@@ -239,7 +239,7 @@ export function SettingsModal({
         <div className="kn-settings-head">
           <div className="kn-settings-title-wrap">
             <span className="kn-settings-eyebrow mono-readout">
-              ASSET TIER &amp; PWA // {singleFile ? 'SINGLEFILE' : 'v2.8'}
+              ASSET TIER &amp; PWA // {singleFile ? 'STANDALONE' : 'v3.0'}
             </span>
             <h2 id="kn-settings-title" className="kn-settings-title">
               تنظیمات کیفیت و نسخه آفلاین
@@ -600,7 +600,7 @@ export function SettingsModal({
 
         <div className="kn-settings-foot">
           <span>کیهان‌نامه — معماری چندفایلی PWA</span>
-          <span className="mono-readout">BUILD v2.8</span>
+          <span className="mono-readout">BUILD v3.0</span>
         </div>
       </div>
     </div>
