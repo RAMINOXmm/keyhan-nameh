@@ -97,7 +97,7 @@ export const UNIVERSE_NODES: UniverseNode[] = [
       initialAngle: 0.45,
       tilt: 0,
     },
-    cameraDist: 7.5,
+    cameraDist: 10.2,
     showInZoomOut: true,
   },
 
@@ -177,7 +177,7 @@ export const UNIVERSE_NODES: UniverseNode[] = [
       initialAngle: 5.4,
       tilt: 0.025,
     },
-    cameraDist: 5.5,
+    cameraDist: 7.2,
     showInZoomOut: false,
   },
   {

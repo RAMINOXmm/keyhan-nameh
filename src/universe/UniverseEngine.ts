@@ -1416,6 +1416,42 @@ export class UniverseEngine {
     this.emitSnapshot(true);
   }
 
+  /** Smoothly zooms in (or resets if already very close) on the active target on double-tap. */
+  public toggleDoubleTapZoom(): void {
+    if (this.disposed || !this.controls) return;
+    const targetId = this.activeObjectId ?? 'earth';
+    const node = UNIVERSE_NODE_MAP.get(targetId);
+    if (!node) return;
+
+    const startTarget = this.controls.target.clone();
+    const startCamPos = this.camera.position.clone();
+    const offset = startCamPos.clone().sub(startTarget);
+    const curDist = offset.length();
+    if (curDist < 1e-4) {
+      offset.set(0.7, 0.35, 0.85).normalize();
+    } else {
+      offset.divideScalar(curDist);
+    }
+
+    const closeDist = Math.max(node.displayRadius * 2.15, node.cameraDist * 0.56);
+    const nextDist = curDist <= closeDist * 1.28 ? node.cameraDist : closeDist;
+    const endOffset = offset.multiplyScalar(nextDist);
+    const staticEndTarget = startTarget.clone();
+
+    this.activeFlight = {
+      startTime: performance.now(),
+      durationSec: 0.62,
+      startTarget,
+      startCamPos,
+      staticEndTarget,
+      targetNodeId: this.runtimeMap.has(targetId) ? targetId : null,
+      endOffset,
+      arcLift: 0,
+      targetActiveId: targetId,
+      isTierFlight: false,
+    };
+  }
+
   public setQualityMode(mode: 'auto' | 'high' | 'ultra'): void {
     if (this.disposed || !this.renderer) return;
     const qTier = getTextureQualityTier();
@@ -1466,6 +1502,7 @@ export class UniverseEngine {
       speed: this.speed,
       showLabels: this.showLabels,
       bloomEnabled: this.bloomEnabled,
+      fps: Math.round(clamp(1000 / Math.max(4, this.emaFrameMs), 1, 144)),
     };
   }
 
@@ -2228,7 +2265,7 @@ export class UniverseEngine {
     const now = performance.now();
     if (!force && now - this.lastSnapshotEmitMs < SNAPSHOT_THROTTLE_MS) return;
     const snap = this.getSnapshot();
-    const sig = `${snap.activeObjectId ?? ''}|${snap.activeTier}|${Math.round(snap.zoomLevel * 2)}|${snap.distanceLabel}|${snap.isPaused ? 1 : 0}|${snap.speed}|${snap.showLabels ? 1 : 0}|${snap.bloomEnabled ? 1 : 0}`;
+    const sig = `${snap.activeObjectId ?? ''}|${snap.activeTier}|${Math.round(snap.zoomLevel * 2)}|${snap.distanceLabel}|${snap.isPaused ? 1 : 0}|${snap.speed}|${snap.showLabels ? 1 : 0}|${snap.bloomEnabled ? 1 : 0}|${Math.round(snap.fps / 2)}`;
     if (!force && sig === this.lastSnapshotSig) return;
     this.lastSnapshotSig = sig;
     this.lastSnapshotEmitMs = now;

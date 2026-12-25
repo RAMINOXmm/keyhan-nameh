@@ -48,7 +48,7 @@ function RouteLoadingFallback({ label, fullscreen = false }: { label: string; fu
   );
 }
 
-export const APP_BUILD_TAG = 'v2.6';
+export const APP_BUILD_TAG = 'v2.7';
 
 const STORAGE_KEY = 'keyhan-nameh-bookmarks-v1';
 

@@ -1,4 +1,5 @@
 import {
+  Activity,
   CheckCircle2,
   Database,
   Download,
@@ -8,12 +9,23 @@ import {
   Smartphone,
   Sparkles,
   Trash2,
+  Vibrate,
+  Volume2,
   Wifi,
   WifiOff,
   X,
 } from 'lucide-react';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import './SettingsModal.css';
+import {
+  getStoredHapticsEnabled,
+  getStoredShowFps,
+  getStoredSoundEnabled,
+  setStoredHapticsEnabled,
+  setStoredShowFps,
+  setStoredSoundEnabled,
+  triggerHaptic,
+} from '../utils/cosmicAudio';
 import {
   clearTierCache,
   fetchStandardPackManifest,
@@ -62,6 +74,9 @@ export function SettingsModal({
   const [statusMessage, setStatusMessage] = useState<string | null>(null);
   const [confirmClear, setConfirmClear] = useState<boolean>(false);
   const [busyClear, setBusyClear] = useState<boolean>(false);
+  const [soundEnabled, setSoundEnabled] = useState<boolean>(getStoredSoundEnabled);
+  const [hapticsEnabled, setHapticsEnabled] = useState<boolean>(getStoredHapticsEnabled);
+  const [showFps, setShowFps] = useState<boolean>(getStoredShowFps);
   const abortRef = useRef<AbortController | null>(null);
 
   const singleFile = isSingleFileBuild();
@@ -224,7 +239,7 @@ export function SettingsModal({
         <div className="kn-settings-head">
           <div className="kn-settings-title-wrap">
             <span className="kn-settings-eyebrow mono-readout">
-              ASSET TIER &amp; PWA // {singleFile ? 'SINGLEFILE' : 'v2.6'}
+              ASSET TIER &amp; PWA // {singleFile ? 'SINGLEFILE' : 'v2.7'}
             </span>
             <h2 id="kn-settings-title" className="kn-settings-title">
               تنظیمات کیفیت و نسخه آفلاین
@@ -477,6 +492,60 @@ export function SettingsModal({
             )}
           </section>
 
+          {/* UX, Soundscape & Performance Monitor */}
+          <section className="kn-settings-section">
+            <div className="kn-settings-section-head">
+              <span className="kn-settings-section-title">
+                <Activity size={14} />
+                تجربه لمسی، صدا و پایشگر عملکرد
+              </span>
+            </div>
+            <div className="kn-storage-actions">
+              <button
+                type="button"
+                className={`kn-act-btn ${soundEnabled ? 'primary' : ''}`}
+                onClick={() => {
+                  const next = !soundEnabled;
+                  setSoundEnabled(next);
+                  setStoredSoundEnabled(next);
+                  triggerHaptic(8);
+                }}
+              >
+                <Volume2 size={14} />
+                صدای کیهانی: {soundEnabled ? 'روشن' : 'خاموش'}
+              </button>
+              <button
+                type="button"
+                className={`kn-act-btn ${hapticsEnabled ? 'primary' : ''}`}
+                onClick={() => {
+                  const next = !hapticsEnabled;
+                  setHapticsEnabled(next);
+                  setStoredHapticsEnabled(next);
+                  if (next) triggerHaptic(12);
+                }}
+              >
+                <Vibrate size={14} />
+                لرزش لمسی: {hapticsEnabled ? 'روشن' : 'خاموش'}
+              </button>
+              <button
+                type="button"
+                className={`kn-act-btn ${showFps ? 'primary' : ''}`}
+                onClick={() => {
+                  const next = !showFps;
+                  setShowFps(next);
+                  setStoredShowFps(next);
+                  triggerHaptic(8);
+                }}
+              >
+                <Activity size={14} />
+                نمایشگر FPS: {showFps ? 'روشن' : 'خاموش'}
+              </button>
+            </div>
+            <p className="kn-install-hint">
+              در جهان 3D می‌توانید با <strong>دابل‌تپ (یا دابل‌کلیک)</strong> روی بوم، نرم به جرم هدف زوم کنید. صدای محیطی با Web Audio API ساخته می‌شود و هیچ فایل صوتی سنگینی دانلود نمی‌کند.
+            </p>
+          </section>
+
           {/* PWA Status & Install */}
           <section className="kn-settings-section">
             <div className="kn-settings-section-head">
@@ -531,7 +600,7 @@ export function SettingsModal({
 
         <div className="kn-settings-foot">
           <span>کیهان‌نامه — معماری چندفایلی PWA</span>
-          <span className="mono-readout">BUILD v2.6</span>
+          <span className="mono-readout">BUILD v2.7</span>
         </div>
       </div>
     </div>

@@ -21,6 +21,8 @@ import {
   Sparkles,
   SunMedium,
   Tag,
+  Volume2,
+  VolumeX,
   X,
 } from 'lucide-react';
 import {
@@ -48,6 +50,13 @@ import type { ProjectedLabel, ScaleTierId, UniverseSnapshot } from '../types/uni
 import { UniverseEngine } from '../universe/UniverseEngine';
 import { registerUltraAssetMap } from '../universe/v2/assetManager';
 import { getStoredAssetTier, probeUltraPackManifest } from '../utils/assetTier';
+import {
+  cosmicAudio,
+  getStoredShowFps,
+  getStoredSoundEnabled,
+  setStoredSoundEnabled,
+  triggerHaptic,
+} from '../utils/cosmicAudio';
 import { getObjectAccent, hexWithAlpha } from '../utils/accent';
 import { formatLightTravel, toFa } from '../utils/format';
 import './UniverseView.css';
@@ -230,6 +239,7 @@ export function UniverseView({
     speed: 1,
     showLabels: true,
     bloomEnabled: true,
+    fps: 60,
   }));
   const labelsListenerRef = useRef<((next: ProjectedLabel[]) => void) | null>(null);
   const [isInitializing, setIsInitializing] = useState(true);
@@ -242,6 +252,9 @@ export function UniverseView({
   const [drawerFilter, setDrawerFilter] = useState<DrawerFilter>('all');
   const [searchQuery, setSearchQuery] = useState('');
   const [qualityMode, setQualityMode] = useState<QualityMode>('auto');
+  const [soundEnabled, setSoundEnabled] = useState<boolean>(getStoredSoundEnabled);
+  const [showFps, setShowFps] = useState<boolean>(getStoredShowFps);
+  const lastTapRef = useRef<{ t: number; x: number; y: number }>({ t: 0, x: 0, y: 0 });
   const [tourMenuOpen, setTourMenuOpen] = useState(false);
   const [tourRouteId, setTourRouteId] = useState<string | null>(null);
   const [tourIndex, setTourIndex] = useState<number | null>(null);
@@ -281,6 +294,22 @@ export function UniverseView({
     void probeUltraPackManifest().then((m) => {
       if (m?.assetMap) registerUltraAssetMap(m.assetMap);
     });
+  }, []);
+
+  // Sync user preferences (soundscape / FPS monitor) from SettingsModal
+  useEffect(() => {
+    const syncPrefs = () => {
+      const nextSound = getStoredSoundEnabled();
+      setSoundEnabled(nextSound);
+      setShowFps(getStoredShowFps());
+      if (nextSound) cosmicAudio.startAmbient();
+      else cosmicAudio.stopAmbient();
+    };
+    window.addEventListener('kn-prefs-change', syncPrefs);
+    return () => {
+      window.removeEventListener('kn-prefs-change', syncPrefs);
+      cosmicAudio.dispose();
+    };
   }, []);
 
   // Gently fade out first-load gesture hint after 10 seconds
@@ -552,7 +581,36 @@ export function UniverseView({
     const next = !snapshot.bloomEnabled;
     engineRef.current?.setBloomEnabled(next);
     setSnapshot((prev) => ({ ...prev, bloomEnabled: next }));
+    triggerHaptic(8);
   }, [snapshot.bloomEnabled]);
+
+  const handleToggleSound = useCallback(() => {
+    const next = !soundEnabled;
+    setSoundEnabled(next);
+    setStoredSoundEnabled(next);
+    if (next) {
+      cosmicAudio.startAmbient();
+      cosmicAudio.playSelectChime();
+    } else {
+      cosmicAudio.stopAmbient();
+    }
+    triggerHaptic(8);
+  }, [soundEnabled]);
+
+  const handleCanvasPointerUp = useCallback((e: ReactPointerEvent<HTMLDivElement>) => {
+    if (e.button !== 0 && e.pointerType === 'mouse') return;
+    const now = performance.now();
+    const prev = lastTapRef.current;
+    const dist = Math.hypot(e.clientX - prev.x, e.clientY - prev.y);
+    if (now - prev.t < 290 && dist < 28) {
+      lastTapRef.current = { t: 0, x: 0, y: 0 };
+      engineRef.current?.toggleDoubleTapZoom();
+      cosmicAudio.playHopTone();
+      triggerHaptic([10, 20, 10]);
+    } else {
+      lastTapRef.current = { t: now, x: e.clientX, y: e.clientY };
+    }
+  }, []);
 
   const handleCycleQuality = useCallback(() => {
     const idx = QUALITY_STEPS.findIndex((q) => q.id === qualityMode);
@@ -856,9 +914,16 @@ export function UniverseView({
         ref={hostRef}
         className="uv-canvas-host"
         onPointerDown={dismissHint}
+        onPointerUp={handleCanvasPointerUp}
         onWheel={dismissHint}
         onTouchStart={dismissHint}
       />
+
+      {showFps && !contextError && !isInitializing && (
+        <div className="uv-fps-pill mono-readout" aria-live="off">
+          {snapshot.fps} FPS
+        </div>
+      )}
 
       {/* Projected clickable 3D object labels (isolated memo layer — zero parent re-renders) */}
       {!uiHidden && !contextError && snapshot.showLabels && (
@@ -883,7 +948,7 @@ export function UniverseView({
               بازگشت به کیهان‌نامه
             </button>
             <div className="mono-readout" style={{ fontSize: '10px', color: 'var(--text-muted)', opacity: 0.72 }}>
-              BUILD v2.6 // SCIENTIFIC AUTHORITY
+              BUILD v2.7 // MOBILE UX &amp; SOUNDSCAPE
             </div>
           </div>
         </div>
@@ -977,6 +1042,15 @@ export function UniverseView({
                   aria-label="تور کیهانی"
                 >
                   <Sparkles size={14} />
+                </button>
+                <button
+                  type="button"
+                  className={`uv-icon-btn ${soundEnabled ? 'active' : ''}`}
+                  onClick={handleToggleSound}
+                  title={soundEnabled ? 'خاموش کردن صدای کیهانی' : 'روشن کردن صدای کیهانی'}
+                  aria-label={soundEnabled ? 'خاموش کردن صدا' : 'روشن کردن صدا'}
+                >
+                  {soundEnabled ? <Volume2 size={13} /> : <VolumeX size={13} />}
                 </button>
                 <button
                   type="button"
@@ -1109,6 +1183,15 @@ export function UniverseView({
               >
                 <Sparkles size={14} />
                 <span className="uv-btn-label-desk">تور کیهانی</span>
+              </button>
+              <button
+                type="button"
+                className={`uv-icon-btn ${soundEnabled ? 'active' : ''}`}
+                onClick={handleToggleSound}
+                title={soundEnabled ? 'خاموش کردن صدای کیهانی' : 'روشن کردن صدای کیهانی'}
+                aria-label={soundEnabled ? 'خاموش کردن صدا' : 'روشن کردن صدا'}
+              >
+                {soundEnabled ? <Volume2 size={14} /> : <VolumeX size={14} />}
               </button>
               <button
                 type="button"
