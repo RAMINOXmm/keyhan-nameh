@@ -402,10 +402,10 @@ export function createRelativisticDiskMaterial(opts: RelativisticDiskOptions): T
         float bands = 0.55 + 0.45 * sin(t * 28.0 + ringNoise1 * 5.2);
         float filament = clamp(0.32 + 0.52 * ringNoise1 + 0.34 * ringNoise2 * bands, 0.0, 1.35);
 
-        // Sharp inner ISCO photon edge + smooth outer fade
-        float innerEdge = smoothstep(0.0, 0.085, t);
+        // Sharp inner ISCO photon edge + smooth outer fade (controlled HDR avoids shadow bleed)
+        float innerEdge = smoothstep(0.0, 0.065, t);
         float outerEdge = 1.0 - smoothstep(0.55, 1.0, t);
-        float iscoPeak = exp(-pow((t - 0.06) / 0.055, 2.0)) * 1.15;
+        float iscoPeak = exp(-pow((t - 0.055) / 0.048, 2.0)) * 0.62;
 
         // Relativistic Doppler beaming based on tangential screen-space direction
         vec3 toCam = normalize(cameraPosition - vWorldPos);
@@ -415,11 +415,11 @@ export function createRelativisticDiskMaterial(opts: RelativisticDiskOptions): T
 
         vec3 col = mix(uInnerColor, uMidColor, smoothstep(0.0, 0.34, t));
         col = mix(col, uOuterColor, smoothstep(0.28, 0.92, t));
-        col = mix(col, uDopplerColor, clamp(beam * uDoppler * 0.38, 0.0, 0.42));
+        col = mix(col, uDopplerColor, clamp(beam * uDoppler * 0.34, 0.0, 0.36));
 
-        float intensity = (filament * (0.48 + 0.85 * (1.0 - t)) + iscoPeak) * innerEdge * outerEdge;
-        vec3 finalCol = col * intensity * dopplerBoost * uBrightness;
-        float alpha = clamp(intensity * 0.95 * (0.65 + 0.35 * dopplerBoost), 0.0, 1.0) * uOpacity;
+        float intensity = (filament * (0.44 + 0.78 * (1.0 - t)) + iscoPeak) * innerEdge * outerEdge;
+        vec3 finalCol = min(col * intensity * dopplerBoost * uBrightness, vec3(2.05));
+        float alpha = clamp(intensity * 0.92 * (0.65 + 0.35 * dopplerBoost), 0.0, 1.0) * uOpacity;
         gl_FragColor = vec4(finalCol, alpha);
       }
     `,
@@ -433,12 +433,13 @@ export function createRelativisticDiskMaterial(opts: RelativisticDiskOptions): T
 /**
  * Billboarded gravitational-lensing photon halo (creates the bent upper/lower
  * Einstein crescent wrapping behind & over the black hole shadow from every angle!).
+ * Strictly masked at r >= 0.412 so the interior event horizon remains pure #000000.
  */
 export function createEinsteinHaloMaterial(
   innerHex: string,
   outerHex: string,
-  brightness = 1.35,
-  arcStrength = 0.72
+  brightness = 1.25,
+  arcStrength = 0.68
 ): THREE.ShaderMaterial {
   return new THREE.ShaderMaterial({
     uniforms: {
@@ -469,18 +470,20 @@ export function createEinsteinHaloMaterial(
       void main() {
         vec2 p = vUv * 2.0 - 1.0;
         float r = length(p);
+        if (r < 0.412 || r > 0.99) discard;
         float ang = atan(p.y, p.x);
 
-        // Razor-thin critical photon ring around r = 0.42 + broader bent disk halo
-        float photonRing = exp(-pow((r - 0.425) / 0.022, 2.0));
-        float lensHalo = exp(-pow((r - 0.485) / 0.088, 2.0)) * (0.45 + 0.55 * abs(sin(ang)));
+        // Razor-thin critical photon ring around r = 0.434 + broader bent disk halo
+        float photonRing = exp(-pow((r - 0.434) / 0.017, 2.0));
+        float lensHalo = exp(-pow((r - 0.505) / 0.082, 2.0)) * (0.42 + 0.58 * abs(sin(ang)));
         float swirl = fbm3(vec3(cos(ang + uTime * 0.22) * 2.0, sin(ang + uTime * 0.22) * 2.0, r * 6.0));
         float doppler = 0.78 + 0.34 * cos(ang + 0.45);
 
-        float alpha = (photonRing * 1.15 + lensHalo * uArcStrength * (0.65 + 0.55 * swirl));
-        alpha *= smoothstep(0.36, 0.415, r) * (1.0 - smoothstep(0.68, 0.98, r));
-        vec3 col = mix(uOuterColor, uInnerColor, clamp(photonRing * 1.1 + 0.25, 0.0, 1.0)) * doppler;
-        gl_FragColor = vec4(col * uBrightness, clamp(alpha, 0.0, 1.0) * uOpacity);
+        float alpha = (photonRing * 1.05 + lensHalo * uArcStrength * (0.62 + 0.52 * swirl));
+        alpha *= smoothstep(0.412, 0.428, r) * (1.0 - smoothstep(0.68, 0.98, r));
+        vec3 col = mix(uOuterColor, uInnerColor, clamp(photonRing * 1.08 + 0.18, 0.0, 1.0)) * doppler;
+        vec3 outCol = min(col * uBrightness, vec3(1.95));
+        gl_FragColor = vec4(outCol, clamp(alpha, 0.0, 1.0) * uOpacity);
       }
     `,
     transparent: true,

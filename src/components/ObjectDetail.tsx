@@ -14,7 +14,7 @@ import {
   Sparkles,
   Telescope,
 } from 'lucide-react';
-import { useState, type CSSProperties } from 'react';
+import { useLayoutEffect, useState, type CSSProperties } from 'react';
 import { CATEGORIES } from '../data/categories';
 import { ALL_OBJECTS } from '../data/catalog';
 import type { CosmicObject } from '../types/cosmos';
@@ -50,6 +50,21 @@ export function ObjectDetail({
   onOpenUniverse,
 }: ObjectDetailProps) {
   const [activeTab, setActiveTab] = useState<DetailTab>('overview');
+
+  useLayoutEffect(() => {
+    setActiveTab('overview');
+    try {
+      window.scrollTo({ top: 0, left: 0, behavior: 'instant' as ScrollBehavior });
+      document.documentElement.scrollTop = 0;
+      document.body.scrollTop = 0;
+    } catch {
+      try {
+        window.scrollTo(0, 0);
+      } catch {
+        // ignore restricted WebView scroll errors
+      }
+    }
+  }, [object.id]);
 
   const accent = getObjectAccent(object);
   const accentStyle = {

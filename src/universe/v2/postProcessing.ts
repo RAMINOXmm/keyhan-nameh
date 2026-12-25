@@ -56,12 +56,13 @@ export class ObservatoryComposer {
       const renderPass = new RenderPass(this.scene, this.camera);
       composer.addPass(renderPass);
 
-      // Calibrated observatory bloom: crisp highlights only (Sun corona, photon rings, jets, lava)
+      // Calibrated observatory bloom: crisp highlights only (Sun corona, photon rings, jets)
+      // Higher threshold & tighter radius keep black hole event horizons pitch black (#000000).
       const bloomPass = new UnrealBloomPass(
         new THREE.Vector2(Math.max(1, Math.floor(safeW * (mobile ? 0.5 : 0.75))), Math.max(1, Math.floor(safeH * (mobile ? 0.5 : 0.75)))),
-        mobile ? 0.24 : 0.34, // strength
-        mobile ? 0.36 : 0.44, // radius
-        0.88 // threshold — prevents continents & bright nebula dust from washing out
+        mobile ? 0.16 : 0.20, // strength
+        mobile ? 0.18 : 0.22, // radius — tight optical glow, zero haze over BH shadows
+        1.02 // threshold — strictly HDR highlights only
       );
       composer.addPass(bloomPass);
 

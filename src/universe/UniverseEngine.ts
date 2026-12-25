@@ -1419,7 +1419,7 @@ export class UniverseEngine {
     this.renderer.setSize(this.viewportWidth, this.viewportHeight);
     if (this.composer) {
       this.composer.setSize(this.viewportWidth, this.viewportHeight);
-      this.composer.setBloomStrength(mode === 'ultra' ? 0.36 : mode === 'high' ? 0.28 : this.isMobileDevice ? 0.24 : 0.32);
+      this.composer.setBloomStrength(mode === 'ultra' ? 0.24 : mode === 'high' ? 0.20 : this.isMobileDevice ? 0.16 : 0.20);
     }
     this.emaFrameMs = 16.6;
     this.lastDprCheckMs = performance.now();

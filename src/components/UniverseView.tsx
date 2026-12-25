@@ -852,7 +852,7 @@ export function UniverseView({
               بازگشت به کیهان‌نامه
             </button>
             <div className="mono-readout" style={{ fontSize: '10px', color: 'var(--text-muted)', opacity: 0.72 }}>
-              BUILD v2.0 // REAL NASA + JWST
+              BUILD v2.1 // CORE HARDENING
             </div>
           </div>
         </div>

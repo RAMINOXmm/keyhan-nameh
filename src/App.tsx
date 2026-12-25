@@ -1,21 +1,52 @@
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { Suspense, useCallback, useEffect, useRef, useState } from 'react';
+import { LabView, NasaLiveView, TimelineView, UniverseView } from '@routeViews';
 import './App.css';
 import './observatory.css';
 import { ErrorBoundary } from './components/ErrorBoundary';
 import { ExploreView } from './components/ExploreView';
 import { Header, type RouteTab } from './components/Header';
 import { HomeView } from './components/HomeView';
-import { LabView } from './components/LabView';
 import { MobileNav } from './components/MobileNav';
-import { NasaLiveView } from './components/NasaLiveView';
 import { ObjectDetail } from './components/ObjectDetail';
-import { TimelineView } from './components/TimelineView';
-import { UniverseView } from './components/UniverseView';
 import { ALL_OBJECTS, OBJECTS_BY_ID } from './data/catalog';
 import type { CategoryId } from './types/cosmos';
 import { toFa } from './utils/format';
 
-export const APP_BUILD_TAG = 'v2.0';
+function RouteLoadingFallback({ label, fullscreen = false }: { label: string; fullscreen?: boolean }) {
+  return (
+    <div
+      role="status"
+      aria-live="polite"
+      style={{
+        display: 'flex',
+        flexDirection: 'column',
+        alignItems: 'center',
+        justifyContent: 'center',
+        gap: '14px',
+        minHeight: fullscreen ? '100vh' : '50vh',
+        background: '#020305',
+        color: '#f5f6f8',
+        padding: '24px',
+        textAlign: 'center',
+      }}
+    >
+      <div
+        aria-hidden="true"
+        style={{
+          width: '32px',
+          height: '32px',
+          borderRadius: '50%',
+          border: '2px solid rgba(255,255,255,0.14)',
+          borderTopColor: '#f5f6f8',
+          animation: 'spin 0.8s linear infinite',
+        }}
+      />
+      <div style={{ fontSize: '13.5px', color: '#a8b1c0' }}>{label}</div>
+    </div>
+  );
+}
+
+export const APP_BUILD_TAG = 'v2.1';
 
 const STORAGE_KEY = 'keyhan-nameh-bookmarks-v1';
 
@@ -35,9 +66,15 @@ function loadBookmarks(): Set<string> {
 
 function safeScrollTop(): void {
   try {
-    window.scrollTo(0, 0);
+    window.scrollTo({ top: 0, left: 0, behavior: 'instant' as ScrollBehavior });
+    document.documentElement.scrollTop = 0;
+    document.body.scrollTop = 0;
   } catch {
-    // ignore scroll errors in restricted WebViews
+    try {
+      window.scrollTo(0, 0);
+    } catch {
+      // ignore scroll errors in restricted WebViews
+    }
   }
 }
 
@@ -250,15 +287,17 @@ export default function App() {
         onReset={exitUniverse}
         resetLabel="بازگشت به کیهان‌نامه"
       >
-        <UniverseView
-          initialObjectId={universeTargetId}
-          bookmarkedIds={bookmarkedIds}
-          onBack={exitUniverse}
-          onOpenObjectDetail={selectObject}
-          onOpenExplore={() => navigate('explore')}
-          onToggleBookmark={toggleBookmark}
-          onObjectChange={handleUniverseObjectChange}
-        />
+        <Suspense fallback={<RouteLoadingFallback label="در حال بارگذاری موتور جهان 3D..." fullscreen />}>
+          <UniverseView
+            initialObjectId={universeTargetId}
+            bookmarkedIds={bookmarkedIds}
+            onBack={exitUniverse}
+            onOpenObjectDetail={selectObject}
+            onOpenExplore={() => navigate('explore')}
+            onToggleBookmark={toggleBookmark}
+            onObjectChange={handleUniverseObjectChange}
+          />
+        </Suspense>
       </ErrorBoundary>
     );
   }
@@ -303,11 +342,17 @@ export default function App() {
               onOpenUniverse={openUniverse}
             />
           ) : activeTab === 'nasa' ? (
-            <NasaLiveView />
+            <Suspense fallback={<RouteLoadingFallback label="در حال بارگذاری آرشیو ناسا..." />}>
+              <NasaLiveView />
+            </Suspense>
           ) : activeTab === 'lab' ? (
-            <LabView onOpenUniverse={openUniverse} />
+            <Suspense fallback={<RouteLoadingFallback label="در حال بارگذاری آزمایشگاه..." />}>
+              <LabView onOpenUniverse={openUniverse} />
+            </Suspense>
           ) : (
-            <TimelineView onSelectObject={selectObject} />
+            <Suspense fallback={<RouteLoadingFallback label="در حال بارگذاری خط زمانی..." />}>
+              <TimelineView onSelectObject={selectObject} />
+            </Suspense>
           )}
         </main>
 

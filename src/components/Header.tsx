@@ -33,7 +33,7 @@ export function Header({
           </span>
           <span className="brand-copy">
             <span className="brand-name">کیهان‌نامه</span>
-            <span className="brand-sub mono-readout">OBSERVATORY // v2.0</span>
+            <span className="brand-sub mono-readout">OBSERVATORY // v2.1</span>
           </span>
         </button>
 
