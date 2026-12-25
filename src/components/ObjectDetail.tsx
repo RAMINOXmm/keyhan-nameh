@@ -52,7 +52,6 @@ export function ObjectDetail({
   const [activeTab, setActiveTab] = useState<DetailTab>('overview');
 
   useLayoutEffect(() => {
-    setActiveTab('overview');
     try {
       window.scrollTo({ top: 0, left: 0, behavior: 'instant' as ScrollBehavior });
       document.documentElement.scrollTop = 0;

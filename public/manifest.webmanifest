@@ -1,0 +1,50 @@
+{
+  "name": "کیهان‌نامه — دایره‌المعارف جامع اخترفیزیک",
+  "short_name": "کیهان‌نامه",
+  "description": "دایره‌المعارف تعاملی اخترفیزیک فارسی شامل ۶۴ جرم کلیدی کیهان، آرشیو منتخب فراسیاره‌های ناسا و جهان سه‌بعدی با پشتیبانی آفلاین.",
+  "lang": "fa",
+  "dir": "rtl",
+  "start_url": "/",
+  "scope": "/",
+  "display": "standalone",
+  "orientation": "any",
+  "background_color": "#020305",
+  "theme_color": "#020305",
+  "categories": ["education", "reference", "science"],
+  "icons": [
+    {
+      "src": "/icons/icon-192.png",
+      "sizes": "192x192",
+      "type": "image/png",
+      "purpose": "any"
+    },
+    {
+      "src": "/icons/icon-512.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "any"
+    },
+    {
+      "src": "/icons/icon-maskable-512.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "maskable"
+    }
+  ],
+  "shortcuts": [
+    {
+      "name": "جهان 3D",
+      "short_name": "جهان 3D",
+      "description": "ورود مستقیم به شبیه‌ساز سه‌بعدی کیهان",
+      "url": "/#universe",
+      "icons": [{ "src": "/icons/icon-192.png", "sizes": "192x192", "type": "image/png" }]
+    },
+    {
+      "name": "کاوشگر ۶۴ جرم",
+      "short_name": "کاوشگر",
+      "description": "مرور و جستجو در ۶۴ جرم کلیدی کیهان",
+      "url": "/#explore",
+      "icons": [{ "src": "/icons/icon-192.png", "sizes": "192x192", "type": "image/png" }]
+    }
+  ]
+}

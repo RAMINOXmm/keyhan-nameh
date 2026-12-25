@@ -1,4 +1,4 @@
-import { Bookmark, Orbit, Search } from 'lucide-react';
+import { Bookmark, Orbit, Search, SlidersHorizontal } from 'lucide-react';
 import { toFa } from '../utils/format';
 
 export type RouteTab = 'home' | 'universe' | 'explore' | 'nasa' | 'lab' | 'timeline';
@@ -7,6 +7,7 @@ interface HeaderProps {
   activeTab: RouteTab;
   onNavigate: (tab: RouteTab) => void;
   onOpenBookmarks: () => void;
+  onOpenSettings: () => void;
   bookmarkCount: number;
 }
 
@@ -22,6 +23,7 @@ export function Header({
   activeTab,
   onNavigate,
   onOpenBookmarks,
+  onOpenSettings,
   bookmarkCount,
 }: HeaderProps) {
   return (
@@ -33,7 +35,7 @@ export function Header({
           </span>
           <span className="brand-copy">
             <span className="brand-name">کیهان‌نامه</span>
-            <span className="brand-sub mono-readout">OBSERVATORY // v2.1</span>
+            <span className="brand-sub mono-readout">OBSERVATORY // v2.2</span>
           </span>
         </button>
 
@@ -77,6 +79,14 @@ export function Header({
             <span className="ghost-btn-label">
               نشان‌شده{bookmarkCount > 0 ? ` ${toFa(bookmarkCount)}` : ''}
             </span>
+          </button>
+          <button
+            className="ghost-btn"
+            onClick={onOpenSettings}
+            aria-label="تنظیمات کیفیت و نسخه آفلاین"
+            title="تنظیمات کیفیت و نسخه آفلاین"
+          >
+            <SlidersHorizontal size={14} />
           </button>
         </div>
       </div>

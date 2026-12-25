@@ -87,6 +87,28 @@ interface CacheEntry {
 }
 
 const cache = new Map<V2AssetKey, CacheEntry>();
+const ultraAvailableKeys = new Map<string, string>();
+
+/**
+ * Registers ultra-tier (4K/8K) override paths once an Ultra pack manifest
+ * is loaded (delivered in v2.4 / v2.5). Falls back cleanly to Standard 2K.
+ */
+export function registerUltraAssetMap(map: Record<string, string>): void {
+  ultraAvailableKeys.clear();
+  for (const [key, url] of Object.entries(map)) {
+    if (key in V2_ASSET_MANIFEST && typeof url === 'string' && url.length > 0) {
+      ultraAvailableKeys.set(key, url);
+    }
+  }
+}
+
+export function getActiveAssetTier(): 'standard' | 'ultra' {
+  try {
+    return localStorage.getItem('keyhan-nameh-asset-tier-v1') === 'ultra' ? 'ultra' : 'standard';
+  } catch {
+    return 'standard';
+  }
+}
 
 function bumpPending(delta: number): void {
   if (typeof window === 'undefined') return;
@@ -95,12 +117,17 @@ function bumpPending(delta: number): void {
 
 /**
  * Resolves the source URL for a logical key:
- * prefers embedded standalone base64 map (`window.__V2_ASSETS__`) when present,
- * otherwise uses the `/assets/v2/...` multi-file path.
+ * 1. Embedded standalone base64 map (`window.__V2_ASSETS__`) in single-file archive build
+ * 2. Ultra 4K/8K override path when user selected `ultra` and the pack entry exists
+ * 3. Standard 2K `/assets/v2/...` path (default & guaranteed fallback)
  */
 export function resolveAssetUrl(key: V2AssetKey): string {
   if (typeof window !== 'undefined' && window.__V2_ASSETS__ && window.__V2_ASSETS__[key]) {
     return window.__V2_ASSETS__[key];
+  }
+  if (getActiveAssetTier() === 'ultra') {
+    const ultraUrl = ultraAvailableKeys.get(key);
+    if (ultraUrl) return ultraUrl;
   }
   return V2_ASSET_MANIFEST[key].path;
 }

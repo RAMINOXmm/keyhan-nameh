@@ -1,11 +1,12 @@
 {
   "name": "keyhan-nameh",
   "private": true,
-  "version": "0.0.0",
+  "version": "2.2.0",
   "type": "module",
   "scripts": {
     "dev": "vite",
     "build": "tsc -b && vite build",
+    "build:singlefile": "node -e \"process.env.VITE_SINGLEFILE='1'; require('child_process').execSync('npx tsc -b && npx vite build --outDir dist-singlefile', {stdio:'inherit'})\"",
     "lint": "oxlint",
     "preview": "vite preview"
   },

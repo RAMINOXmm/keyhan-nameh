@@ -8,8 +8,10 @@ import { Header, type RouteTab } from './components/Header';
 import { HomeView } from './components/HomeView';
 import { MobileNav } from './components/MobileNav';
 import { ObjectDetail } from './components/ObjectDetail';
+import { SettingsModal } from './components/SettingsModal';
 import { ALL_OBJECTS, OBJECTS_BY_ID } from './data/catalog';
 import type { CategoryId } from './types/cosmos';
+import type { BeforeInstallPromptEvent } from './utils/assetTier';
 import { toFa } from './utils/format';
 
 function RouteLoadingFallback({ label, fullscreen = false }: { label: string; fullscreen?: boolean }) {
@@ -46,7 +48,7 @@ function RouteLoadingFallback({ label, fullscreen = false }: { label: string; fu
   );
 }
 
-export const APP_BUILD_TAG = 'v2.1';
+export const APP_BUILD_TAG = 'v2.2';
 
 const STORAGE_KEY = 'keyhan-nameh-bookmarks-v1';
 
@@ -112,6 +114,27 @@ export default function App() {
   const [universeTargetId, setUniverseTargetId] = useState<string | null>(null);
   const [exploreCategory, setExploreCategory] = useState<CategoryId | 'all' | 'saved'>('all');
   const [bookmarkedIds, setBookmarkedIds] = useState<Set<string>>(loadBookmarks);
+  const [settingsOpen, setSettingsOpen] = useState(false);
+  const [installPrompt, setInstallPrompt] = useState<BeforeInstallPromptEvent | null>(null);
+  const [appInstalled, setAppInstalled] = useState(false);
+
+  // Capture Android/Chromium PWA install prompt when available
+  useEffect(() => {
+    const onBeforeInstall = (e: Event) => {
+      e.preventDefault();
+      setInstallPrompt(e as BeforeInstallPromptEvent);
+    };
+    const onAppInstalled = () => {
+      setInstallPrompt(null);
+      setAppInstalled(true);
+    };
+    window.addEventListener('beforeinstallprompt', onBeforeInstall);
+    window.addEventListener('appinstalled', onAppInstalled);
+    return () => {
+      window.removeEventListener('beforeinstallprompt', onBeforeInstall);
+      window.removeEventListener('appinstalled', onAppInstalled);
+    };
+  }, []);
 
   // Remembers where to return when closing the full-screen 3D Universe Explorer
   const returnTargetRef = useRef<{ tab: NonUniverseTab; objectId: string | null }>({
@@ -309,12 +332,14 @@ export default function App() {
           activeTab={activeTab}
           onNavigate={navigate}
           onOpenBookmarks={openBookmarks}
+          onOpenSettings={() => setSettingsOpen(true)}
           bookmarkCount={bookmarkedIds.size}
         />
 
         <main className="main-content">
           {selectedObject ? (
             <ObjectDetail
+              key={selectedObject.id}
               object={selectedObject}
               isBookmarked={bookmarkedIds.has(selectedObject.id)}
               bookmarkedIds={bookmarkedIds}
@@ -368,6 +393,16 @@ export default function App() {
         </footer>
 
         <MobileNav activeTab={activeTab} onNavigate={navigate} />
+
+        {settingsOpen && (
+          <SettingsModal
+            open={settingsOpen}
+            onClose={() => setSettingsOpen(false)}
+            installPrompt={installPrompt}
+            onInstallPromptUsed={() => setInstallPrompt(null)}
+            isInstalled={appInstalled}
+          />
+        )}
       </div>
     </ErrorBoundary>
   );

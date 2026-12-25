@@ -852,7 +852,7 @@ export function UniverseView({
               بازگشت به کیهان‌نامه
             </button>
             <div className="mono-readout" style={{ fontSize: '10px', color: 'var(--text-muted)', opacity: 0.72 }}>
-              BUILD v2.1 // CORE HARDENING
+              BUILD v2.2 // PWA &amp; TIER MANAGER
             </div>
           </div>
         </div>
