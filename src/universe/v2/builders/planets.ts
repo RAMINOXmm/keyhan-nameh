@@ -1,9 +1,11 @@
 import * as THREE from 'three';
 import type { UniverseNode } from '../../../types/universe';
 import { bindTextureToMaterial, type V2AssetKey } from '../assetManager';
+import { buildCraterNormalMap, getMoonTextures } from '../moonMaps';
 import {
   createAtmosphereMaterial,
   createEarthNightMaterial,
+  createEclipseShadowMaterial,
   createSaturnRingMaterial,
   createSimpleRingMaterial,
 } from '../shaders';
@@ -26,6 +28,7 @@ function sphereSegs(hero = false): number {
 }
 
 const WORLD_POS = new THREE.Vector3();
+const OCC_WORLD_POS = new THREE.Vector3();
 const SUN_DIR = new THREE.Vector3();
 
 function computeSunDir(group: THREE.Object3D, fallback: THREE.Vector3, out: THREE.Vector3): void {
@@ -37,12 +40,44 @@ function computeSunDir(group: THREE.Object3D, fallback: THREE.Vector3, out: THRE
   }
 }
 
+/** Gently deforms a sphere into an irregular asteroid-like moon (Phobos / Deimos). */
+function createIrregularMoonGeo(radius: number, seed: number, sx: number, sy: number, sz: number): THREE.SphereGeometry {
+  const geo = new THREE.SphereGeometry(radius, 22, 16);
+  const pos = geo.attributes.position as THREE.BufferAttribute;
+  const rng = mulberry32(seed);
+  const p1 = rng() * 6.28;
+  const p2 = rng() * 6.28;
+  for (let i = 0; i < pos.count; i++) {
+    const x = pos.getX(i);
+    const y = pos.getY(i);
+    const z = pos.getZ(i);
+    const len = Math.hypot(x, y, z) || 1;
+    const nx = x / len;
+    const ny = y / len;
+    const nz = z / len;
+    const bump =
+      1 +
+      0.09 * Math.sin(nx * 3.2 + p1) * Math.cos(ny * 2.8 + p2) +
+      0.06 * Math.sin(nz * 4.1 - p1 * 0.7);
+    pos.setXYZ(i, x * sx * bump, y * sy * bump, z * sz * bump);
+  }
+  geo.computeVertexNormals();
+  return geo;
+}
+
 export function buildPlanetVisual(node: UniverseNode, maxAnisotropy: number): NodeVisual {
   const bag = createBag();
   const group = new THREE.Group();
   const r = node.displayRadius;
   const rng = mulberry32(hashString(node.id));
   const updaters: Array<(elapsed: number, dt: number, cam: THREE.Vector3) => void> = [];
+  const localTextures: THREE.Texture[] = [];
+
+  const cleanup = () => {
+    for (let i = 0; i < localTextures.length; i++) localTextures[i].dispose();
+    localTextures.length = 0;
+    disposeBag(bag);
+  };
 
   if (node.id === 'earth') {
     const tilt = new THREE.Group();
@@ -63,7 +98,7 @@ export function buildPlanetVisual(node: UniverseNode, maxAnisotropy: number): No
     });
     bindTextureToMaterial(bag.assetKeys, 'earth_normal', maxAnisotropy, (tex) => {
       earthMat.normalMap = tex;
-      earthMat.normalScale.set(1.15, 1.15);
+      earthMat.normalScale.set(1.22, 1.22);
       earthMat.needsUpdate = true;
     });
     bindTextureToMaterial(bag.assetKeys, 'earth_specular', maxAnisotropy, (tex) => {
@@ -80,10 +115,7 @@ export function buildPlanetVisual(node: UniverseNode, maxAnisotropy: number): No
     tilt.add(earthMesh);
 
     // Night-side city lights masked strictly to hemisphere away from Sun
-    const nightMat = trackMat(
-      bag,
-      createEarthNightMaterial(new THREE.Texture())
-    );
+    const nightMat = trackMat(bag, createEarthNightMaterial(new THREE.Texture()));
     bindTextureToMaterial(bag.assetKeys, 'earth_night', maxAnisotropy, (tex) => {
       nightMat.uniforms.uNightMap.value = tex;
     });
@@ -94,36 +126,64 @@ export function buildPlanetVisual(node: UniverseNode, maxAnisotropy: number): No
     nightMesh.rotation.y = earthMesh.rotation.y;
     tilt.add(nightMesh);
 
-    // Crisp real NASA cloud layer drifting independently
-    const cloudMat = trackMat(
+    // Multi-layer volumetric clouds: dense lower cumulus + wispy upper cirrus drifting independently
+    const cloudMatLow = trackMat(
       bag,
       new THREE.MeshStandardMaterial({
         color: '#ffffff',
         transparent: true,
-        opacity: 0.72,
+        opacity: 0.62,
         depthWrite: false,
         roughness: 0.92,
         metalness: 0.0,
       })
     );
-    bindTextureToMaterial(bag.assetKeys, 'earth_clouds', maxAnisotropy, (tex) => {
-      cloudMat.map = tex;
-      cloudMat.alphaMap = tex;
-      cloudMat.needsUpdate = true;
-    });
-    const cloudMesh = new THREE.Mesh(
-      trackGeo(bag, new THREE.SphereGeometry(r * 1.016, sphereSegs(false), sphereSegs(false))),
-      cloudMat
+    const cloudMatHigh = trackMat(
+      bag,
+      new THREE.MeshStandardMaterial({
+        color: '#f2f7ff',
+        transparent: true,
+        opacity: 0.26,
+        depthWrite: false,
+        roughness: 0.96,
+        metalness: 0.0,
+      })
     );
-    tilt.add(cloudMesh);
+    bindTextureToMaterial(bag.assetKeys, 'earth_clouds', maxAnisotropy, (tex) => {
+      cloudMatLow.map = tex;
+      cloudMatLow.alphaMap = tex;
+      cloudMatLow.needsUpdate = true;
+      cloudMatHigh.map = tex;
+      cloudMatHigh.alphaMap = tex;
+      cloudMatHigh.needsUpdate = true;
+    });
+    const cloudLow = new THREE.Mesh(
+      trackGeo(bag, new THREE.SphereGeometry(r * 1.013, sphereSegs(false), sphereSegs(false))),
+      cloudMatLow
+    );
+    const cloudHigh = new THREE.Mesh(
+      trackGeo(bag, new THREE.SphereGeometry(r * 1.024, sphereSegs(false), sphereSegs(false))),
+      cloudMatHigh
+    );
+    cloudHigh.rotation.set(0.18, 2.2, 0.08);
+    tilt.add(cloudLow, cloudHigh);
+
+    // Real analytic solar eclipse shadow cast by the Moon onto Earth's day side
+    const moonR = r * 0.27;
+    const moonShadowMat = trackMat(bag, createEclipseShadowMaterial(moonR, 0.84, 1.85, '#03050a'));
+    const moonShadowShell = new THREE.Mesh(
+      trackGeo(bag, new THREE.SphereGeometry(r * 1.027, 40, 40)),
+      moonShadowMat
+    );
+    tilt.add(moonShadowShell);
 
     // Sun-aware Rayleigh inner rim + outer halo
-    const atmoInner = trackMat(bag, createAtmosphereMaterial('#5caeff', '#ff9b59', 0.36, 3.8, THREE.FrontSide));
-    const atmoOuter = trackMat(bag, createAtmosphereMaterial('#4c9aff', '#ff8c4a', 0.78, 2.2, THREE.BackSide));
-    tilt.add(new THREE.Mesh(trackGeo(bag, new THREE.SphereGeometry(r * 1.025, 48, 48)), atmoInner));
+    const atmoInner = trackMat(bag, createAtmosphereMaterial('#5caeff', '#ff9b59', 0.38, 3.8, THREE.FrontSide));
+    const atmoOuter = trackMat(bag, createAtmosphereMaterial('#4c9aff', '#ff8c4a', 0.8, 2.2, THREE.BackSide));
+    tilt.add(new THREE.Mesh(trackGeo(bag, new THREE.SphereGeometry(r * 1.03, 48, 48)), atmoInner));
     tilt.add(new THREE.Mesh(trackGeo(bag, new THREE.SphereGeometry(r * 1.19, 48, 48)), atmoOuter));
 
-    // Real NASA Moon orbiting Earth
+    // Real NASA/4K Moon orbiting Earth with crater normal relief + Earth lunar eclipse shadow
     const moonPivot = new THREE.Group();
     moonPivot.rotation.z = THREE.MathUtils.degToRad(5.1);
     group.add(moonPivot);
@@ -138,21 +198,33 @@ export function buildPlanetVisual(node: UniverseNode, maxAnisotropy: number): No
     bindTextureToMaterial(bag.assetKeys, 'moon', maxAnisotropy, (tex) => {
       moonMat.map = tex;
       moonMat.bumpMap = tex;
-      moonMat.bumpScale = 0.032;
+      moonMat.bumpScale = 0.036;
+      const nMap = buildCraterNormalMap(tex, 2.8);
+      if (nMap) {
+        localTextures.push(nMap);
+        moonMat.normalMap = nMap;
+        moonMat.normalScale.set(1.15, 1.15);
+      }
       moonMat.needsUpdate = true;
     });
-    const moonMesh = new THREE.Mesh(
-      trackGeo(bag, new THREE.SphereGeometry(r * 0.27, 40, 40)),
-      moonMat
-    );
+    const moonMesh = new THREE.Mesh(trackGeo(bag, new THREE.SphereGeometry(moonR, 48, 48)), moonMat);
     moonMesh.position.set(r * 2.55, 0.22, -r * 0.8);
     moonPivot.add(moonMesh);
+
+    // Subtle reddish copper Earth umbra cast onto the Moon during lunar eclipse alignments
+    const lunarEclipseMat = trackMat(bag, createEclipseShadowMaterial(r * 1.02, 0.88, 1.45, '#2b0d07'));
+    const lunarEclipseShell = new THREE.Mesh(
+      trackGeo(bag, new THREE.SphereGeometry(moonR * 1.015, 32, 32)),
+      lunarEclipseMat
+    );
+    moonMesh.add(lunarEclipseShell);
 
     const fallbackSun = new THREE.Vector3(0.82, 0.25, 0.52).normalize();
     updaters.push((elapsed, dt) => {
       earthMesh.rotation.y += dt * 0.055;
       nightMesh.rotation.y = earthMesh.rotation.y;
-      cloudMesh.rotation.y += dt * 0.072;
+      cloudLow.rotation.y += dt * 0.068;
+      cloudHigh.rotation.y += dt * 0.094;
       moonPivot.rotation.y = 0.4 + elapsed * 0.11;
       moonMesh.rotation.y = -moonPivot.rotation.y;
 
@@ -160,9 +232,17 @@ export function buildPlanetVisual(node: UniverseNode, maxAnisotropy: number): No
       atmoInner.uniforms.uSunDir.value.copy(SUN_DIR);
       atmoOuter.uniforms.uSunDir.value.copy(SUN_DIR);
       nightMat.uniforms.uSunDir.value.copy(SUN_DIR);
+
+      moonMesh.getWorldPosition(OCC_WORLD_POS);
+      moonShadowMat.uniforms.uSunDir.value.copy(SUN_DIR);
+      moonShadowMat.uniforms.uOccluderPos.value.copy(OCC_WORLD_POS);
+
+      group.getWorldPosition(WORLD_POS);
+      lunarEclipseMat.uniforms.uSunDir.value.copy(SUN_DIR);
+      lunarEclipseMat.uniforms.uOccluderPos.value.copy(WORLD_POS);
     });
 
-    return { group, update: (e, dt, c) => updaters.forEach((fn) => fn(e, dt, c)), dispose: () => disposeBag(bag) };
+    return { group, update: (e, dt, c) => updaters.forEach((fn) => fn(e, dt, c)), dispose: cleanup };
   }
 
   if (node.id === 'saturn') {
@@ -185,10 +265,7 @@ export function buildPlanetVisual(node: UniverseNode, maxAnisotropy: number): No
     const innerR = r * 1.24;
     const outerR = r * 2.38;
     const ringGeo = trackGeo(bag, new THREE.RingGeometry(innerR, outerR, isMobileDevice() ? 96 : 160, 1));
-    const ringMat = trackMat(
-      bag,
-      createSaturnRingMaterial(new THREE.Texture(), innerR, outerR, r)
-    );
+    const ringMat = trackMat(bag, createSaturnRingMaterial(new THREE.Texture(), innerR, outerR, r));
     bindTextureToMaterial(bag.assetKeys, 'saturn_ring', maxAnisotropy, (tex) => {
       ringMat.uniforms.uRingMap.value = tex;
     });
@@ -196,16 +273,78 @@ export function buildPlanetVisual(node: UniverseNode, maxAnisotropy: number): No
     ringMesh.rotation.x = -Math.PI / 2;
     tilt.add(ringMesh);
 
+    // Titan (thick golden-orange nitrogen/methane atmosphere!)
+    const titanTex = getMoonTextures('titan');
+    const titanR = r * 0.115;
+    const titanGroup = new THREE.Group();
+    const titanMesh = new THREE.Mesh(
+      trackGeo(bag, new THREE.SphereGeometry(titanR, 32, 32)),
+      trackMat(bag, new THREE.MeshStandardMaterial({ map: titanTex.map, roughness: 0.86 }))
+    );
+    const titanHaze = trackMat(bag, createAtmosphereMaterial('#f0ac48', '#cc7024', 0.88, 2.0, THREE.BackSide));
+    const titanRim = trackMat(bag, createAtmosphereMaterial('#f5c068', '#c86820', 0.48, 3.0, THREE.FrontSide));
+    titanGroup.add(
+      titanMesh,
+      new THREE.Mesh(trackGeo(bag, new THREE.SphereGeometry(titanR * 1.22, 28, 28)), titanHaze),
+      new THREE.Mesh(trackGeo(bag, new THREE.SphereGeometry(titanR * 1.07, 28, 28)), titanRim)
+    );
+    tilt.add(titanGroup);
+
+    // Enceladus (icy world + south-polar cryo-volcanic water plume particles!)
+    const encTex = getMoonTextures('enceladus');
+    const encR = r * 0.056;
+    const encGroup = new THREE.Group();
+    const encMesh = new THREE.Mesh(
+      trackGeo(bag, new THREE.SphereGeometry(encR, 24, 24)),
+      trackMat(bag, new THREE.MeshStandardMaterial({ map: encTex.map, bumpMap: encTex.bump, bumpScale: 0.02, roughness: 0.38 }))
+    );
+    encGroup.add(encMesh);
+    const plumeCnt = isMobileDevice() ? 24 : 42;
+    const pp = new Float32Array(plumeCnt * 3);
+    for (let i = 0; i < plumeCnt; i++) {
+      const t = rng();
+      pp[i * 3] = (rng() - 0.5) * encR * (0.4 + t * 0.9);
+      pp[i * 3 + 1] = -encR * (1.02 + t * 1.85);
+      pp[i * 3 + 2] = (rng() - 0.5) * encR * (0.4 + t * 0.9);
+    }
+    const pg = trackGeo(bag, new THREE.BufferGeometry());
+    pg.setAttribute('position', new THREE.BufferAttribute(pp, 3));
+    encGroup.add(
+      new THREE.Points(
+        pg,
+        trackMat(
+          bag,
+          new THREE.PointsMaterial({
+            map: getGlowTexture(),
+            color: '#c8ecff',
+            size: encR * 0.52,
+            transparent: true,
+            opacity: 0.56,
+            depthWrite: false,
+            blending: THREE.AdditiveBlending,
+          })
+        )
+      )
+    );
+    tilt.add(encGroup);
+
     const fallbackSun = new THREE.Vector3(0.84, 0.28, 0.48).normalize();
-    updaters.push((_e, dt) => {
+    updaters.push((e, dt) => {
       planet.rotation.y += dt * 0.14;
+      titanMesh.rotation.y += dt * 0.06;
+      encMesh.rotation.y += dt * 0.1;
+      titanGroup.position.set(Math.cos(e * 0.16 + 0.7) * r * 2.95, 0.08, Math.sin(e * 0.16 + 0.7) * r * 2.95);
+      encGroup.position.set(Math.cos(e * 0.34 + 3.4) * r * 2.52, -0.05, Math.sin(e * 0.34 + 3.4) * r * 2.52);
+
       group.getWorldPosition(WORLD_POS);
       ringMat.uniforms.uPlanetCenter.value.copy(WORLD_POS);
       computeSunDir(group, fallbackSun, SUN_DIR);
       ringMat.uniforms.uSunDir.value.copy(SUN_DIR);
       atmo.uniforms.uSunDir.value.copy(SUN_DIR);
+      titanHaze.uniforms.uSunDir.value.copy(SUN_DIR);
+      titanRim.uniforms.uSunDir.value.copy(SUN_DIR);
     });
-    return { group, update: (e, dt, c) => updaters.forEach((fn) => fn(e, dt, c)), dispose: () => disposeBag(bag) };
+    return { group, update: (e, dt, c) => updaters.forEach((fn) => fn(e, dt, c)), dispose: cleanup };
   }
 
   if (node.id === 'jupiter') {
@@ -217,38 +356,55 @@ export function buildPlanetVisual(node: UniverseNode, maxAnisotropy: number): No
     bindTextureToMaterial(bag.assetKeys, 'jupiter', maxAnisotropy, (tex) => {
       mat.map = tex;
       mat.bumpMap = tex;
-      mat.bumpScale = 0.015;
+      mat.bumpScale = 0.016;
       mat.needsUpdate = true;
     });
     const mesh = new THREE.Mesh(trackGeo(bag, new THREE.SphereGeometry(r, sphereSegs(true), sphereSegs(true))), mat);
     mesh.scale.set(1, 0.935, 1); // realistic oblateness
     tilt.add(mesh);
 
-    const atmo = trackMat(bag, createAtmosphereMaterial('#e0bd95', '#d98a52', 0.36, 2.3, THREE.BackSide));
+    const atmo = trackMat(bag, createAtmosphereMaterial('#e0bd95', '#d98a52', 0.38, 2.3, THREE.BackSide));
     const atmoMesh = new THREE.Mesh(trackGeo(bag, new THREE.SphereGeometry(r * 1.17, 40, 40)), atmo);
     atmoMesh.scale.set(1, 0.935, 1);
     tilt.add(atmoMesh);
 
-    // Galilean mini moons (Io & Europa specks) for sense of scale
-    const io = new THREE.Mesh(
-      trackGeo(bag, new THREE.SphereGeometry(r * 0.055, 16, 16)),
-      trackMat(bag, new THREE.MeshStandardMaterial({ color: '#f0cf6a', roughness: 0.85 }))
-    );
-    const europa = new THREE.Mesh(
-      trackGeo(bag, new THREE.SphereGeometry(r * 0.048, 16, 16)),
-      trackMat(bag, new THREE.MeshStandardMaterial({ color: '#d8cfc4', roughness: 0.72 }))
-    );
-    group.add(io, europa);
+    // All 4 Galilean moons with bespoke detailed surfaces (Io, Europa, Ganymede, Callisto)
+    const galileanSpecs = [
+      { kind: 'io' as const, rad: r * 0.068, orbit: r * 1.56, spd: 0.42, phase: 0.4, rough: 0.88, yOff: 0.02 },
+      { kind: 'europa' as const, rad: r * 0.058, orbit: r * 1.92, spd: 0.28, phase: 2.1, rough: 0.42, yOff: -0.04 },
+      { kind: 'ganymede' as const, rad: r * 0.088, orbit: r * 2.36, spd: 0.19, phase: 3.9, rough: 0.78, yOff: 0.06 },
+      { kind: 'callisto' as const, rad: r * 0.078, orbit: r * 2.86, spd: 0.13, phase: 5.2, rough: 0.92, yOff: -0.07 },
+    ];
+    const galileanMeshes = galileanSpecs.map((spec) => {
+      const mTex = getMoonTextures(spec.kind);
+      const m = new THREE.Mesh(
+        trackGeo(bag, new THREE.SphereGeometry(spec.rad, 28, 28)),
+        trackMat(
+          bag,
+          new THREE.MeshStandardMaterial({
+            map: mTex.map,
+            bumpMap: mTex.bump,
+            bumpScale: 0.022,
+            roughness: spec.rough,
+          })
+        )
+      );
+      group.add(m);
+      return { mesh: m, spec };
+    });
 
     const fallbackSun = new THREE.Vector3(0.8, 0.2, 0.55).normalize();
     updaters.push((e, dt) => {
       mesh.rotation.y += dt * 0.16;
-      io.position.set(Math.cos(e * 0.45) * r * 1.65, 0, Math.sin(e * 0.45) * r * 1.65);
-      europa.position.set(Math.cos(e * 0.28 + 2.1) * r * 2.05, 0.08, Math.sin(e * 0.28 + 2.1) * r * 2.05);
+      for (const g of galileanMeshes) {
+        const ang = e * g.spec.spd + g.spec.phase;
+        g.mesh.position.set(Math.cos(ang) * g.spec.orbit, g.spec.yOff, Math.sin(ang) * g.spec.orbit);
+        g.mesh.rotation.y = -ang;
+      }
       computeSunDir(group, fallbackSun, SUN_DIR);
       atmo.uniforms.uSunDir.value.copy(SUN_DIR);
     });
-    return { group, update: (e, dt, c) => updaters.forEach((fn) => fn(e, dt, c)), dispose: () => disposeBag(bag) };
+    return { group, update: (e, dt, c) => updaters.forEach((fn) => fn(e, dt, c)), dispose: cleanup };
   }
 
   if (node.id === 'venus') {
@@ -256,54 +412,82 @@ export function buildPlanetVisual(node: UniverseNode, maxAnisotropy: number): No
     bindTextureToMaterial(bag.assetKeys, 'venus_surface', maxAnisotropy, (tex) => {
       surfaceMat.map = tex;
       surfaceMat.bumpMap = tex;
-      surfaceMat.bumpScale = 0.03;
+      surfaceMat.bumpScale = 0.032;
       surfaceMat.needsUpdate = true;
     });
     const core = new THREE.Mesh(trackGeo(bag, new THREE.SphereGeometry(r, sphereSegs(false), sphereSegs(false))), surfaceMat);
     group.add(core);
 
-    const cloudMat = trackMat(
+    // Multi-layer super-rotating sulfuric cloud decks
+    const cloudMatLow = trackMat(
       bag,
       new THREE.MeshStandardMaterial({
-        color: '#f5dfb8',
+        color: '#ecd0a0',
         transparent: true,
-        opacity: 0.9,
-        roughness: 0.85,
+        opacity: 0.78,
+        roughness: 0.86,
+        depthWrite: false,
+      })
+    );
+    const cloudMatHigh = trackMat(
+      bag,
+      new THREE.MeshStandardMaterial({
+        color: '#f8e6c6',
+        transparent: true,
+        opacity: 0.36,
+        roughness: 0.92,
         depthWrite: false,
       })
     );
     bindTextureToMaterial(bag.assetKeys, 'venus_atmo', maxAnisotropy, (tex) => {
-      cloudMat.map = tex;
-      cloudMat.needsUpdate = true;
+      cloudMatLow.map = tex;
+      cloudMatLow.needsUpdate = true;
+      cloudMatHigh.map = tex;
+      cloudMatHigh.needsUpdate = true;
     });
-    const clouds = new THREE.Mesh(trackGeo(bag, new THREE.SphereGeometry(r * 1.018, 48, 48)), cloudMat);
-    group.add(clouds);
+    const cloudsLow = new THREE.Mesh(trackGeo(bag, new THREE.SphereGeometry(r * 1.016, 48, 48)), cloudMatLow);
+    const cloudsHigh = new THREE.Mesh(trackGeo(bag, new THREE.SphereGeometry(r * 1.028, 48, 48)), cloudMatHigh);
+    cloudsHigh.rotation.set(0.1, 1.8, -0.08);
+    group.add(cloudsLow, cloudsHigh);
 
-    // Tight inner rim + soft outer scatter (fixed: no dark gap halo!)
-    const rimInner = trackMat(bag, createAtmosphereMaterial('#f5c982', '#d98945', 0.42, 3.2, THREE.FrontSide));
-    const rimOuter = trackMat(bag, createAtmosphereMaterial('#e8ba72', '#c87c3e', 0.62, 2.1, THREE.BackSide));
-    group.add(new THREE.Mesh(trackGeo(bag, new THREE.SphereGeometry(r * 1.044, 40, 40)), rimInner));
+    const rimInner = trackMat(bag, createAtmosphereMaterial('#f5c982', '#d98945', 0.44, 3.2, THREE.FrontSide));
+    const rimOuter = trackMat(bag, createAtmosphereMaterial('#e8ba72', '#c87c3e', 0.64, 2.1, THREE.BackSide));
+    group.add(new THREE.Mesh(trackGeo(bag, new THREE.SphereGeometry(r * 1.046, 40, 40)), rimInner));
     group.add(new THREE.Mesh(trackGeo(bag, new THREE.SphereGeometry(r * 1.18, 40, 40)), rimOuter));
 
     const fallbackSun = new THREE.Vector3(0.75, 0.28, 0.58).normalize();
     updaters.push((_e, dt) => {
       core.rotation.y -= dt * 0.015;
-      clouds.rotation.y -= dt * 0.085; // Venus retrograde super-rotation
+      cloudsLow.rotation.y -= dt * 0.072;
+      cloudsHigh.rotation.y -= dt * 0.11; // faster upper chevron super-rotation
       computeSunDir(group, fallbackSun, SUN_DIR);
       rimInner.uniforms.uSunDir.value.copy(SUN_DIR);
       rimOuter.uniforms.uSunDir.value.copy(SUN_DIR);
     });
-    return { group, update: (e, dt, c) => updaters.forEach((fn) => fn(e, dt, c)), dispose: () => disposeBag(bag) };
+    return { group, update: (e, dt, c) => updaters.forEach((fn) => fn(e, dt, c)), dispose: cleanup };
   }
 
   // Standard single-map Solar System worlds
-  const solarAssetMap: Record<string, { key: V2AssetKey; rough: number; bump: number; atmo?: [string, string, number]; tilt?: number; ring?: [number, number, string, number]; moon?: boolean }> = {
-    mercury: { key: 'mercury', rough: 0.94, bump: 0.055 },
-    mars: { key: 'mars', rough: 0.88, bump: 0.05, atmo: ['#e0895c', '#f2b17a', 0.34], tilt: 25.2 },
-    ceres: { key: 'ceres', rough: 0.95, bump: 0.045 },
+  const solarAssetMap: Record<
+    string,
+    {
+      key: V2AssetKey;
+      rough: number;
+      bump: number;
+      normalStrength?: number;
+      atmo?: [string, string, number];
+      tilt?: number;
+      ring?: [number, number, string, number];
+      moon?: boolean;
+      marsMoons?: boolean;
+    }
+  > = {
+    mercury: { key: 'mercury', rough: 0.94, bump: 0.055, normalStrength: 3.1 },
+    mars: { key: 'mars', rough: 0.88, bump: 0.05, normalStrength: 2.6, atmo: ['#e0895c', '#f2b17a', 0.36], tilt: 25.2, marsMoons: true },
+    ceres: { key: 'ceres', rough: 0.95, bump: 0.045, normalStrength: 2.2 },
     uranus: { key: 'uranus', rough: 0.72, bump: 0.0, atmo: ['#8ee4f0', '#60c4d4', 0.44], tilt: 97.8, ring: [1.45, 1.98, '#9fd8e3', 0.32] },
     neptune: { key: 'neptune', rough: 0.7, bump: 0.008, atmo: ['#5c92ff', '#4b76e8', 0.56], tilt: 28.3, moon: true },
-    pluto: { key: 'pluto', rough: 0.9, bump: 0.035, atmo: ['#c2d8f0', '#e3c098', 0.24], moon: true },
+    pluto: { key: 'pluto', rough: 0.9, bump: 0.035, normalStrength: 2.0, atmo: ['#c2d8f0', '#e3c098', 0.24], moon: true },
   };
 
   const solarSpec = solarAssetMap[node.id];
@@ -319,9 +503,20 @@ export function buildPlanetVisual(node: UniverseNode, maxAnisotropy: number): No
         mat.bumpMap = tex;
         mat.bumpScale = solarSpec.bump;
       }
+      if (solarSpec.normalStrength) {
+        const nMap = buildCraterNormalMap(tex, solarSpec.normalStrength);
+        if (nMap) {
+          localTextures.push(nMap);
+          mat.normalMap = nMap;
+          mat.normalScale.set(1.1, 1.1);
+        }
+      }
       mat.needsUpdate = true;
     });
-    const mesh = new THREE.Mesh(trackGeo(bag, new THREE.SphereGeometry(r, sphereSegs(node.id === 'mars' || node.id === 'neptune'), sphereSegs(false))), mat);
+    const mesh = new THREE.Mesh(
+      trackGeo(bag, new THREE.SphereGeometry(r, sphereSegs(node.id === 'mars' || node.id === 'mercury' || node.id === 'neptune'), sphereSegs(false))),
+      mat
+    );
     holder.add(mesh);
 
     let atmoMat: THREE.ShaderMaterial | null = null;
@@ -338,6 +533,22 @@ export function buildPlanetVisual(node: UniverseNode, maxAnisotropy: number): No
       holder.add(rMesh);
     }
 
+    let phobos: THREE.Mesh | null = null;
+    let deimos: THREE.Mesh | null = null;
+    if (solarSpec.marsMoons) {
+      const pTex = getMoonTextures('phobos');
+      const dTex = getMoonTextures('deimos');
+      phobos = new THREE.Mesh(
+        trackGeo(bag, createIrregularMoonGeo(r * 0.068, 707, 1.24, 0.92, 0.88)),
+        trackMat(bag, new THREE.MeshStandardMaterial({ map: pTex.map, bumpMap: pTex.bump, bumpScale: 0.03, roughness: 0.96 }))
+      );
+      deimos = new THREE.Mesh(
+        trackGeo(bag, createIrregularMoonGeo(r * 0.044, 808, 1.16, 0.88, 0.96)),
+        trackMat(bag, new THREE.MeshStandardMaterial({ map: dTex.map, bumpMap: dTex.bump, bumpScale: 0.024, roughness: 0.95 }))
+      );
+      holder.add(phobos, deimos);
+    }
+
     let companion: THREE.Mesh | null = null;
     if (solarSpec.moon) {
       const cColor = node.id === 'pluto' ? '#9e8f85' : '#cdd8e6';
@@ -351,6 +562,16 @@ export function buildPlanetVisual(node: UniverseNode, maxAnisotropy: number): No
     const fallbackSun = new THREE.Vector3(0.82, 0.25, 0.5).normalize();
     updaters.push((e, dt) => {
       mesh.rotation.y += dt * (node.id === 'mars' ? 0.065 : node.id === 'neptune' ? 0.11 : 0.045);
+      if (phobos) {
+        const pa = e * 0.52 + 0.9;
+        phobos.position.set(Math.cos(pa) * r * 1.62, 0.06, Math.sin(pa) * r * 1.62);
+        phobos.rotation.y = -pa;
+      }
+      if (deimos) {
+        const da = e * 0.22 + 3.2;
+        deimos.position.set(Math.cos(da) * r * 2.38, -0.09, Math.sin(da) * r * 2.38);
+        deimos.rotation.y = -da;
+      }
       if (companion) {
         const orbitR = r * (node.id === 'pluto' ? 2.55 : 2.1);
         const spd = node.id === 'pluto' ? 0.22 : -0.25; // Triton retrograde!
@@ -361,7 +582,7 @@ export function buildPlanetVisual(node: UniverseNode, maxAnisotropy: number): No
         atmoMat.uniforms.uSunDir.value.copy(SUN_DIR);
       }
     });
-    return { group, update: (e, dt, c) => updaters.forEach((fn) => fn(e, dt, c)), dispose: () => disposeBag(bag) };
+    return { group, update: (e, dt, c) => updaters.forEach((fn) => fn(e, dt, c)), dispose: cleanup };
   }
 
   // Bespoke 2K photorealistic exoplanets
@@ -399,14 +620,12 @@ export function buildPlanetVisual(node: UniverseNode, maxAnisotropy: number): No
     exoMat
   );
   if (isWasp) {
-    // Tidally deformed egg-like Roche-lobe shape of ultra-hot WASP-121b
     planetMesh.scale.set(1.16, 0.94, 0.94);
   } else if (isHdBlue || isHotJup) {
     planetMesh.scale.set(1.03, 0.96, 1.03);
   }
   group.add(planetMesh);
 
-  // Tailored Rayleigh atmosphere scattering for each exoplanet
   const atmoPalette: Record<string, [string, string, number]> = {
     'proxima-b': ['#6bc4ff', '#ff7b52', 0.65],
     'trappist-1e': ['#54b2ff', '#ff8c69', 0.62],
@@ -423,7 +642,6 @@ export function buildPlanetVisual(node: UniverseNode, maxAnisotropy: number): No
   if (isWasp) atmoShell.scale.set(1.18, 0.96, 0.96);
   group.add(atmoShell);
 
-  // Subtle translucent cloud veil on ocean exoplanets (reuses soft NASA cloud map for ultra realism!)
   let exoCloudMesh: THREE.Mesh | null = null;
   if (isOcean) {
     const cm = trackMat(
@@ -446,7 +664,6 @@ export function buildPlanetVisual(node: UniverseNode, maxAnisotropy: number): No
     group.add(exoCloudMesh);
   }
 
-  // Atmospheric escape tail streams on WASP-121b & HD 189733b (silky tapered plume)
   let escapeTail: THREE.Points | null = null;
   if (isWasp || isHdBlue) {
     const cnt = isMobileDevice() ? 320 : 640;
@@ -477,7 +694,6 @@ export function buildPlanetVisual(node: UniverseNode, maxAnisotropy: number): No
     group.add(escapeTail);
   }
 
-  // Warm glare halo behind lava/ultra-hot planets
   if (isLava || isWasp) {
     addHaloSprite(group, bag, isLava ? '#ff6e2a' : '#ff4d88', r * 3.6, 0.24);
   }
@@ -492,5 +708,5 @@ export function buildPlanetVisual(node: UniverseNode, maxAnisotropy: number): No
     atmoMat.uniforms.uSunDir.value.copy(fixedSun);
   });
 
-  return { group, update: (e, dt, c) => updaters.forEach((fn) => fn(e, dt, c)), dispose: () => disposeBag(bag) };
+  return { group, update: (e, dt, c) => updaters.forEach((fn) => fn(e, dt, c)), dispose: cleanup };
 }

@@ -23,6 +23,7 @@ import {
   releaseV2Texture,
 } from './v2/assetManager';
 import { ObservatoryComposer } from './v2/postProcessing';
+import { disposeMoonTextureCache } from './v2/moonMaps';
 import {
   disposeCachedSprites,
   getCrispStarTexture,
@@ -1570,6 +1571,7 @@ export class UniverseEngine {
 
     // Clear shared optical sprites & v2 photographic texture cache (safe for React StrictMode remounts)
     disposeCachedSprites();
+    disposeMoonTextureCache();
     disposeAllV2Textures();
 
     if (this.renderer) {

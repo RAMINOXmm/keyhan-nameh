@@ -3,7 +3,8 @@ import { toFa } from './format';
 export type AssetTier = 'standard' | 'ultra';
 
 export const TIER_STORAGE_KEY = 'keyhan-nameh-asset-tier-v1';
-export const CACHE_VERSION = 'v2.3';
+export const ULTRA_MAP_STORAGE_KEY = 'keyhan-nameh-ultra-map-v1';
+export const CACHE_VERSION = 'v2.4';
 export const SHELL_CACHE = `kn-shell-${CACHE_VERSION}`;
 export const STANDARD_CACHE = `kn-assets-standard-${CACHE_VERSION}`;
 export const ULTRA_CACHE = `kn-assets-ultra-${CACHE_VERSION}`;
@@ -18,6 +19,7 @@ export interface AssetPackManifest {
   tier: AssetTier;
   count: number;
   totalBytes: number;
+  assetMap?: Record<string, string>;
   files: AssetPackFile[];
 }
 
@@ -254,6 +256,14 @@ export async function fetchStandardPackManifest(): Promise<AssetPackManifest | n
   }
 }
 
+export function saveUltraAssetMap(map: Record<string, string>): void {
+  try {
+    localStorage.setItem(ULTRA_MAP_STORAGE_KEY, JSON.stringify(map));
+  } catch {
+    // ignore storage errors
+  }
+}
+
 export async function probeUltraPackManifest(): Promise<AssetPackManifest | null> {
   if (isSingleFileBuild()) return null;
   try {
@@ -263,6 +273,7 @@ export async function probeUltraPackManifest(): Promise<AssetPackManifest | null
     if (!ct.includes('json')) return null;
     const data = (await res.json()) as AssetPackManifest;
     if (!data || !Array.isArray(data.files) || data.files.length === 0) return null;
+    if (data.assetMap) saveUltraAssetMap(data.assetMap);
     return data;
   } catch {
     return null;

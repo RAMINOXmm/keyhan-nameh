@@ -199,6 +199,9 @@ export function SettingsModal({
   const stdCachedCount = stats?.standard.count ?? 0;
   const stdExpectedCount = standardManifest?.count ?? 0;
   const stdComplete = stdExpectedCount > 0 && stdCachedCount >= stdExpectedCount;
+  const ultraCachedCount = stats?.ultra.count ?? 0;
+  const ultraExpectedCount = ultraManifest?.count ?? 0;
+  const ultraComplete = ultraExpectedCount > 0 && ultraCachedCount >= ultraExpectedCount;
   const progressPct =
     progress && progress.total > 0 ? Math.min(100, Math.round((progress.done / progress.total) * 100)) : 0;
   const totalCachedBytes =
@@ -221,7 +224,7 @@ export function SettingsModal({
         <div className="kn-settings-head">
           <div className="kn-settings-title-wrap">
             <span className="kn-settings-eyebrow mono-readout">
-              ASSET TIER &amp; PWA // {singleFile ? 'SINGLEFILE' : 'v2.3'}
+              ASSET TIER &amp; PWA // {singleFile ? 'SINGLEFILE' : 'v2.4'}
             </span>
             <h2 id="kn-settings-title" className="kn-settings-title">
               تنظیمات کیفیت و نسخه آفلاین
@@ -285,17 +288,26 @@ export function SettingsModal({
               >
                 <div className="kn-tier-card-top">
                   <span className="kn-tier-name">Ultra</span>
-                  <span className="kn-tier-size ltr">~120–180 MB</span>
+                  <span className="kn-tier-size ltr">
+                    {ultraManifest ? `4K • ${formatBytesFa(ultraManifest.totalBytes)}` : '4K / 8K'}
+                  </span>
                 </div>
                 <p className="kn-tier-desc">
-                  بافت‌های 4K/8K سیارات، نقشه‌های برجستگی (Normal/Roughness)، اقمار و عمق سحابی‌ها.
+                  بافت‌های واقعی 4K سیارات منظومه شمسی و راه شیری، نقشه‌های برجستگی دهانه‌ها (Normal) و اقمار واقعی.
                 </p>
-                <span className={`kn-tier-badge ${ultraManifest ? 'ready' : tier === 'ultra' ? 'selected' : ''}`}>
-                  {ultraManifest
-                    ? 'بسته آماده دانلود'
-                    : tier === 'ultra'
-                      ? 'فعال (آماده برای v2.4)'
-                      : 'در v2.4 / v2.5'}
+                <span className={`kn-tier-badge ${ultraComplete ? 'ready' : ultraManifest ? 'ready' : tier === 'ultra' ? 'selected' : ''}`}>
+                  {ultraComplete ? (
+                    <>
+                      <CheckCircle2 size={11} />
+                      بسته 4K آفلاین کامل
+                    </>
+                  ) : ultraManifest ? (
+                    'بسته 4K آماده دانلود'
+                  ) : tier === 'ultra' ? (
+                    'فعال (در انتظار بسته)'
+                  ) : (
+                    'در v2.4 / v2.5'
+                  )}
                 </span>
               </button>
             </div>
@@ -357,8 +369,15 @@ export function SettingsModal({
                   <span>
                     <Database size={12} style={{ verticalAlign: '-2px', marginLeft: '4px' }} />
                     جمع کش فعلی: <strong>{formatBytesFa(totalCachedBytes)}</strong>
-                    {stdExpectedCount > 0 && (
-                      <> ({toFa(stdCachedCount)} از {toFa(stdExpectedCount)} فایل)</>
+                    {(stdExpectedCount > 0 || ultraExpectedCount > 0) && (
+                      <>
+                        {' '}
+                        (Standard: {toFa(stdCachedCount)}/{toFa(stdExpectedCount)}
+                        {ultraExpectedCount > 0
+                          ? ` • Ultra: ${toFa(ultraCachedCount)}/${toFa(ultraExpectedCount)}`
+                          : ''}
+                        )
+                      </>
                     )}
                   </span>
                   {stats?.quotaBytes && (
@@ -408,10 +427,13 @@ export function SettingsModal({
                         <button
                           type="button"
                           className="kn-act-btn"
+                          disabled={ultraComplete}
                           onClick={() => void handleDownloadPack('ultra')}
                         >
                           <Download size={14} />
-                          دانلود Ultra ({formatBytesFa(ultraManifest.totalBytes)})
+                          {ultraComplete
+                            ? 'بسته 4K Ultra کامل ذخیره شده'
+                            : `دانلود 4K Ultra (${formatBytesFa(ultraManifest.totalBytes)})`}
                         </button>
                       )}
                     </>
@@ -509,7 +531,7 @@ export function SettingsModal({
 
         <div className="kn-settings-foot">
           <span>کیهان‌نامه — معماری چندفایلی PWA</span>
-          <span className="mono-readout">BUILD v2.3</span>
+          <span className="mono-readout">BUILD v2.4</span>
         </div>
       </div>
     </div>

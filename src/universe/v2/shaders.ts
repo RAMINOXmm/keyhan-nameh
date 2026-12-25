@@ -1050,3 +1050,69 @@ export function createKerrBlackHoleMaterial(opts: KerrBlackHoleOptions): THREE.S
     side: THREE.BackSide,
   });
 }
+
+/**
+ * Analytic soft umbra + penumbra shadow cast by an occluding sphere (e.g. Moon onto Earth,
+ * or Earth onto Moon during lunar eclipse) using real world-space ray-sphere projection.
+ */
+export function createEclipseShadowMaterial(
+  occluderRadius: number,
+  maxDarkness = 0.86,
+  penumbraScale = 1.65,
+  tintHex = '#04060b'
+): THREE.ShaderMaterial {
+  return new THREE.ShaderMaterial({
+    uniforms: {
+      uSunDir: { value: new THREE.Vector3(0.82, 0.25, 0.52).normalize() },
+      uOccluderPos: { value: new THREE.Vector3(10, 0, 0) },
+      uOccluderRadius: { value: occluderRadius },
+      uMaxDarkness: { value: maxDarkness },
+      uPenumbraScale: { value: penumbraScale },
+      uTint: { value: new THREE.Color(tintHex) },
+    },
+    vertexShader: /* glsl */ `
+      varying vec3 vWorldPos;
+      varying vec3 vWorldNormal;
+      void main() {
+        vec4 wp = modelMatrix * vec4(position, 1.0);
+        vWorldPos = wp.xyz;
+        vWorldNormal = normalize(mat3(modelMatrix) * normal);
+        gl_Position = projectionMatrix * viewMatrix * wp;
+      }
+    `,
+    fragmentShader: /* glsl */ `
+      uniform vec3 uSunDir;
+      uniform vec3 uOccluderPos;
+      uniform float uOccluderRadius;
+      uniform float uMaxDarkness;
+      uniform float uPenumbraScale;
+      uniform vec3 uTint;
+      varying vec3 vWorldPos;
+      varying vec3 vWorldNormal;
+
+      void main() {
+        vec3 sd = normalize(uSunDir);
+        float daySide = smoothstep(-0.08, 0.14, dot(normalize(vWorldNormal), sd));
+        if (daySide <= 0.005) discard;
+
+        // Project vector from surface point to occluder along sun ray
+        vec3 toOcc = uOccluderPos - vWorldPos;
+        float along = dot(toOcc, sd);
+        if (along <= 0.0) discard;
+
+        vec3 perp = toOcc - sd * along;
+        float d = length(perp);
+        float umbraR = uOccluderRadius * 0.72;
+        float penumbraR = uOccluderRadius * uPenumbraScale;
+        float shadow = 1.0 - smoothstep(umbraR, penumbraR, d);
+        float alpha = shadow * daySide * uMaxDarkness;
+        if (alpha <= 0.006) discard;
+
+        gl_FragColor = vec4(uTint, alpha);
+      }
+    `,
+    transparent: true,
+    depthWrite: false,
+    blending: THREE.NormalBlending,
+  });
+}

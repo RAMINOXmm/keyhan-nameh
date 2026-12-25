@@ -88,13 +88,33 @@ interface CacheEntry {
 
 const cache = new Map<V2AssetKey, CacheEntry>();
 const ultraAvailableKeys = new Map<string, string>();
+let ultraMapLoadedFromStorage = false;
+
+function ensureUltraMapLoaded(): void {
+  if (ultraMapLoadedFromStorage || typeof window === 'undefined') return;
+  ultraMapLoadedFromStorage = true;
+  try {
+    const raw = localStorage.getItem('keyhan-nameh-ultra-map-v1');
+    if (!raw) return;
+    const parsed = JSON.parse(raw) as Record<string, unknown>;
+    if (!parsed || typeof parsed !== 'object') return;
+    for (const [key, url] of Object.entries(parsed)) {
+      if (key in V2_ASSET_MANIFEST && typeof url === 'string' && url.length > 0) {
+        ultraAvailableKeys.set(key, url);
+      }
+    }
+  } catch {
+    // ignore storage errors
+  }
+}
 
 /**
  * Registers ultra-tier (4K/8K) override paths once an Ultra pack manifest
- * is loaded (delivered in v2.4 / v2.5). Falls back cleanly to Standard 2K.
+ * is loaded. Falls back cleanly to Standard 2K.
  */
 export function registerUltraAssetMap(map: Record<string, string>): void {
   ultraAvailableKeys.clear();
+  ultraMapLoadedFromStorage = true;
   for (const [key, url] of Object.entries(map)) {
     if (key in V2_ASSET_MANIFEST && typeof url === 'string' && url.length > 0) {
       ultraAvailableKeys.set(key, url);
@@ -126,6 +146,7 @@ export function resolveAssetUrl(key: V2AssetKey): string {
     return window.__V2_ASSETS__[key];
   }
   if (getActiveAssetTier() === 'ultra') {
+    ensureUltraMapLoaded();
     const ultraUrl = ultraAvailableKeys.get(key);
     if (ultraUrl) return ultraUrl;
   }

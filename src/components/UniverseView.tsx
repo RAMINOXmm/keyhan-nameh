@@ -46,6 +46,8 @@ import { SCALE_TIERS, UNIVERSE_NODE_MAP } from '../data/universeCoords';
 import type { CategoryId } from '../types/cosmos';
 import type { ProjectedLabel, ScaleTierId, UniverseSnapshot } from '../types/universe';
 import { UniverseEngine } from '../universe/UniverseEngine';
+import { registerUltraAssetMap } from '../universe/v2/assetManager';
+import { getStoredAssetTier, probeUltraPackManifest } from '../utils/assetTier';
 import { getObjectAccent, hexWithAlpha } from '../utils/accent';
 import { formatLightTravel, toFa } from '../utils/format';
 import './UniverseView.css';
@@ -271,6 +273,14 @@ export function UniverseView({
     return () => {
       document.body.style.overflow = prevOverflow;
     };
+  }, []);
+
+  // Ensure Ultra 4K asset overrides are registered when user chose Ultra tier
+  useEffect(() => {
+    if (getStoredAssetTier() !== 'ultra') return;
+    void probeUltraPackManifest().then((m) => {
+      if (m?.assetMap) registerUltraAssetMap(m.assetMap);
+    });
   }, []);
 
   // Gently fade out first-load gesture hint after 10 seconds
@@ -873,7 +883,7 @@ export function UniverseView({
               بازگشت به کیهان‌نامه
             </button>
             <div className="mono-readout" style={{ fontSize: '10px', color: 'var(--text-muted)', opacity: 0.72 }}>
-              BUILD v2.3 // KERR RAYMARCHING
+              BUILD v2.4 // 4K PLANETARY REALISM
             </div>
           </div>
         </div>

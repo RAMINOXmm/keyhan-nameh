@@ -1,0 +1,70 @@
+{
+    "version":  "v2.4",
+    "tier":  "ultra",
+    "count":  12,
+    "totalBytes":  17232974,
+    "assetMap":  {
+                     "earth_clouds":  "/assets/v2/ultra/earth_clouds.jpg",
+                     "earth_day":  "/assets/v2/ultra/earth_day.jpg",
+                     "earth_night":  "/assets/v2/ultra/earth_night.jpg",
+                     "jupiter":  "/assets/v2/ultra/jupiter.jpg",
+                     "mars":  "/assets/v2/ultra/mars.jpg",
+                     "mercury":  "/assets/v2/ultra/mercury.jpg",
+                     "milky_way_sky":  "/assets/v2/ultra/milky_way_sky.jpg",
+                     "moon":  "/assets/v2/ultra/moon.jpg",
+                     "saturn":  "/assets/v2/ultra/saturn.jpg",
+                     "sun":  "/assets/v2/ultra/sun.jpg",
+                     "venus_atmo":  "/assets/v2/ultra/venus_atmo.jpg",
+                     "venus_surface":  "/assets/v2/ultra/venus_surface.jpg"
+                 },
+    "files":  [
+                  {
+                      "path":  "/assets/v2/ultra/earth_clouds.jpg",
+                      "size":  2889140
+                  },
+                  {
+                      "path":  "/assets/v2/ultra/earth_day.jpg",
+                      "size":  956607
+                  },
+                  {
+                      "path":  "/assets/v2/ultra/earth_night.jpg",
+                      "size":  544263
+                  },
+                  {
+                      "path":  "/assets/v2/ultra/jupiter.jpg",
+                      "size":  789792
+                  },
+                  {
+                      "path":  "/assets/v2/ultra/mars.jpg",
+                      "size":  1598143
+                  },
+                  {
+                      "path":  "/assets/v2/ultra/mercury.jpg",
+                      "size":  2873312
+                  },
+                  {
+                      "path":  "/assets/v2/ultra/milky_way_sky.jpg",
+                      "size":  342841
+                  },
+                  {
+                      "path":  "/assets/v2/ultra/moon.jpg",
+                      "size":  3257583
+                  },
+                  {
+                      "path":  "/assets/v2/ultra/saturn.jpg",
+                      "size":  299921
+                  },
+                  {
+                      "path":  "/assets/v2/ultra/sun.jpg",
+                      "size":  1015253
+                  },
+                  {
+                      "path":  "/assets/v2/ultra/venus_atmo.jpg",
+                      "size":  396033
+                  },
+                  {
+                      "path":  "/assets/v2/ultra/venus_surface.jpg",
+                      "size":  2270086
+                  }
+              ]
+}
