@@ -40,7 +40,7 @@ export function createNodeVisual(node: UniverseNode, maxAnisotropy: number): Nod
     return buildPlanetVisual(node, maxAnisotropy);
   }
   if (BH_ARCHETYPES.has(node.archetype)) {
-    return buildBlackHoleVisual(node);
+    return buildBlackHoleVisual(node, maxAnisotropy);
   }
   if (DEEP_SPACE_ARCHETYPES.has(node.archetype)) {
     return buildDeepSpaceVisual(node, maxAnisotropy);

@@ -19,6 +19,7 @@ import {
   Search,
   SlidersHorizontal,
   Sparkles,
+  SunMedium,
   Tag,
   X,
 } from 'lucide-react';
@@ -70,6 +71,19 @@ interface SavedTourProgress {
 const SPEED_STEPS = [0.5, 1, 3] as const;
 const TOUR_SPEED_STEPS = [12, 7, 4] as const;
 const TOUR_STORAGE_KEY = 'keyhan-nameh-tour-progress-v1';
+
+const BLACK_HOLE_DISK_TEMP_MAP: Record<string, string> = {
+  'sagittarius-a': '۱۰ میلیارد K (پلاسمای رادیویی/فروسرخ)',
+  'm87-star': '۶ تا ۱۰ میلیارد K (پلاسمای نسبیتی)',
+  'cygnus-x1': '۱۵ تا ۲۰ میلیون K (دیسک پرتو ایکس)',
+  'ton-618': '۵۰٬۰۰۰ تا میلیون‌ها K (کوازار فراپرجرم)',
+  'phoenix-a': 'ده‌ها هزار تا میلیون‌ها K (کوازار فعال)',
+  'holmberg-15a': 'کم‌فعالیت / غبار سرد کهربایی',
+  'j0148-triple': 'میلیون‌ها K (سه‌گانه در حال ادغام)',
+  'gaia-bh1': 'خفته (بدون دیسک برافزایشی)',
+  'gaia-bh3': 'خفته (بدون دیسک برافزایشی)',
+  'gaia-bh21': 'خفته (بدون دیسک برافزایشی)',
+};
 
 const QUALITY_STEPS: ReadonlyArray<{ id: QualityMode; label: string }> = [
   { id: 'auto', label: 'خودکار' },
@@ -213,6 +227,7 @@ export function UniverseView({
     isPaused: false,
     speed: 1,
     showLabels: true,
+    bloomEnabled: true,
   }));
   const labelsListenerRef = useRef<((next: ProjectedLabel[]) => void) | null>(null);
   const [isInitializing, setIsInitializing] = useState(true);
@@ -522,6 +537,12 @@ export function UniverseView({
     engineRef.current?.setShowLabels(next);
     setSnapshot((prev) => ({ ...prev, showLabels: next }));
   }, [snapshot.showLabels]);
+
+  const handleToggleBloom = useCallback(() => {
+    const next = !snapshot.bloomEnabled;
+    engineRef.current?.setBloomEnabled(next);
+    setSnapshot((prev) => ({ ...prev, bloomEnabled: next }));
+  }, [snapshot.bloomEnabled]);
 
   const handleCycleQuality = useCallback(() => {
     const idx = QUALITY_STEPS.findIndex((q) => q.id === qualityMode);
@@ -852,7 +873,7 @@ export function UniverseView({
               بازگشت به کیهان‌نامه
             </button>
             <div className="mono-readout" style={{ fontSize: '10px', color: 'var(--text-muted)', opacity: 0.72 }}>
-              BUILD v2.2 // PWA &amp; TIER MANAGER
+              BUILD v2.3 // KERR RAYMARCHING
             </div>
           </div>
         </div>
@@ -946,6 +967,15 @@ export function UniverseView({
                   aria-label="تور کیهانی"
                 >
                   <Sparkles size={14} />
+                </button>
+                <button
+                  type="button"
+                  className={`uv-icon-btn ${snapshot.bloomEnabled ? 'active' : ''}`}
+                  onClick={handleToggleBloom}
+                  title={snapshot.bloomEnabled ? 'خاموش کردن درخشش انتخابی (Bloom)' : 'روشن کردن درخشش انتخابی (Bloom)'}
+                  aria-label={snapshot.bloomEnabled ? 'خاموش کردن Bloom' : 'روشن کردن Bloom'}
+                >
+                  <SunMedium size={13} />
                 </button>
                 <button
                   type="button"
@@ -1069,6 +1099,15 @@ export function UniverseView({
               >
                 <Sparkles size={14} />
                 <span className="uv-btn-label-desk">تور کیهانی</span>
+              </button>
+              <button
+                type="button"
+                className={`uv-icon-btn ${snapshot.bloomEnabled ? 'active' : ''}`}
+                onClick={handleToggleBloom}
+                title={snapshot.bloomEnabled ? 'خاموش کردن درخشش انتخابی (Bloom)' : 'روشن کردن درخشش انتخابی (Bloom)'}
+                aria-label={snapshot.bloomEnabled ? 'خاموش کردن Bloom' : 'روشن کردن Bloom'}
+              >
+                <SunMedium size={14} />
               </button>
               <button
                 type="button"
@@ -1248,11 +1287,22 @@ export function UniverseView({
                   </span>
                 </div>
                 <div className="uv-info-meta-cell">
-                  <span className="uv-info-meta-label">فاصله / سفر نور</span>
-                  <span className="uv-info-meta-val" title={`${activeObject.distance.label} (${formatLightTravel(activeObject.distance.lightYears)})`}>
-                    {activeObject.distance.lightYears <= 0
-                      ? activeObject.distance.label
-                      : `${activeObject.distance.label} • ${formatLightTravel(activeObject.distance.lightYears)}`}
+                  <span className="uv-info-meta-label">
+                    {activeObject.category === 'blackHoles' ? 'دمای دیسک برافزایشی' : 'فاصله / سفر نور'}
+                  </span>
+                  <span
+                    className="uv-info-meta-val"
+                    title={
+                      activeObject.category === 'blackHoles'
+                        ? BLACK_HOLE_DISK_TEMP_MAP[activeObject.id] ?? activeObject.specs.temperature
+                        : `${activeObject.distance.label} (${formatLightTravel(activeObject.distance.lightYears)})`
+                    }
+                  >
+                    {activeObject.category === 'blackHoles'
+                      ? BLACK_HOLE_DISK_TEMP_MAP[activeObject.id] ?? activeObject.specs.temperature
+                      : activeObject.distance.lightYears <= 0
+                        ? activeObject.distance.label
+                        : `${activeObject.distance.label} • ${formatLightTravel(activeObject.distance.lightYears)}`}
                   </span>
                 </div>
               </div>

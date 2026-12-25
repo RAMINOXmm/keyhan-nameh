@@ -62,6 +62,7 @@ export interface UniverseSnapshot {
   isPaused: boolean;
   speed: number;
   showLabels: boolean;
+  bloomEnabled: boolean;
 }
 
 export interface ProjectedLabel {

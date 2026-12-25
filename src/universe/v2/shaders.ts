@@ -721,3 +721,332 @@ export function createSimpleRingMaterial(
     side: THREE.DoubleSide,
   });
 }
+
+export interface KerrBlackHoleOptions {
+  skyMap: THREE.Texture;
+  boundRatio: number;
+  shadowRadius: number;
+  spin: number;
+  diskOpacity: number;
+  diskInnerRs: number;
+  diskOuterRs: number;
+  diskThickness: number;
+  diskBrightness: number;
+  dopplerStrength: number;
+  spinSpeed: number;
+  innerColor: string;
+  midColor: string;
+  outerColor: string;
+  dopplerColor: string;
+  photonRingColor: string;
+  photonRingIntensity: number;
+  lensStrength: number;
+  maxSteps: number;
+}
+
+/**
+ * Real-time Kerr Geodesic Approximation Raymarching Black Hole shader (GLSL ES 1.00).
+ * Rendered on a BackSide bounding sphere surrounding the black hole so rays integrate
+ * cleanly even when the camera orbits close inside the outer lensing envelope.
+ *
+ * All distances are normalized by metric Schwarzschild radius rs = shadowRadius / 2.598,
+ * matching the exact apparent shadow radius (b_crit = 3*sqrt(3)/2 * rs) with zero framing drift.
+ */
+export function createKerrBlackHoleMaterial(opts: KerrBlackHoleOptions): THREE.ShaderMaterial {
+  const rsWorld = Math.max(1e-4, opts.shadowRadius / 2.598);
+  return new THREE.ShaderMaterial({
+    uniforms: {
+      uSkyMap: { value: opts.skyMap },
+      uCamLocal: { value: new THREE.Vector3(0, 0, opts.shadowRadius * 6) },
+      uLocalToWorld: { value: new THREE.Matrix3() },
+      uRsWorld: { value: rsWorld },
+      uBoundRatio: { value: opts.boundRatio },
+      uSpin: { value: opts.spin },
+      uDiskOpacity: { value: opts.diskOpacity },
+      uDiskInner: { value: opts.diskInnerRs },
+      uDiskOuter: { value: opts.diskOuterRs },
+      uDiskThick: { value: opts.diskThickness },
+      uDiskBright: { value: opts.diskBrightness },
+      uDoppler: { value: opts.dopplerStrength },
+      uSpinSpeed: { value: opts.spinSpeed },
+      uInnerColor: { value: new THREE.Color(opts.innerColor) },
+      uMidColor: { value: new THREE.Color(opts.midColor) },
+      uOuterColor: { value: new THREE.Color(opts.outerColor) },
+      uDopplerColor: { value: new THREE.Color(opts.dopplerColor) },
+      uRingColor: { value: new THREE.Color(opts.photonRingColor) },
+      uRingIntensity: { value: opts.photonRingIntensity },
+      uLensStrength: { value: opts.lensStrength },
+      uSteps: { value: opts.maxSteps },
+      uTime: { value: 0 },
+    },
+    vertexShader: /* glsl */ `
+      varying vec3 vLocalPos;
+      void main() {
+        vLocalPos = position;
+        gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0);
+      }
+    `,
+    fragmentShader: /* glsl */ `
+      uniform sampler2D uSkyMap;
+      uniform vec3 uCamLocal;
+      uniform mat3 uLocalToWorld;
+      uniform float uRsWorld;
+      uniform float uBoundRatio;
+      uniform float uSpin;
+      uniform float uDiskOpacity;
+      uniform float uDiskInner;
+      uniform float uDiskOuter;
+      uniform float uDiskThick;
+      uniform float uDiskBright;
+      uniform float uDoppler;
+      uniform float uSpinSpeed;
+      uniform vec3 uInnerColor;
+      uniform vec3 uMidColor;
+      uniform vec3 uOuterColor;
+      uniform vec3 uDopplerColor;
+      uniform vec3 uRingColor;
+      uniform float uRingIntensity;
+      uniform float uLensStrength;
+      uniform float uSteps;
+      uniform float uTime;
+
+      varying vec3 vLocalPos;
+
+      float hash31(vec3 p) {
+        p = fract(p * vec3(443.8975, 397.2973, 491.1871));
+        p += dot(p, p.yxz + 19.19);
+        return fract((p.x + p.y) * p.z);
+      }
+
+      float vnoise3(vec3 x) {
+        vec3 i = floor(x);
+        vec3 f = fract(x);
+        f = f * f * (3.0 - 2.0 * f);
+        float n000 = hash31(i);
+        float n100 = hash31(i + vec3(1.0, 0.0, 0.0));
+        float n010 = hash31(i + vec3(0.0, 1.0, 0.0));
+        float n110 = hash31(i + vec3(1.0, 1.0, 0.0));
+        float n001 = hash31(i + vec3(0.0, 0.0, 1.0));
+        float n101 = hash31(i + vec3(1.0, 0.0, 1.0));
+        float n011 = hash31(i + vec3(0.0, 1.0, 1.0));
+        float n111 = hash31(i + vec3(1.0, 1.0, 1.0));
+        float nx00 = mix(n000, n100, f.x);
+        float nx10 = mix(n010, n110, f.x);
+        float nx01 = mix(n001, n101, f.x);
+        float nx11 = mix(n011, n111, f.x);
+        return mix(mix(nx00, nx10, f.y), mix(nx01, nx11, f.y), f.z);
+      }
+
+      float diskFbm(vec3 p) {
+        float v = 0.0;
+        float a = 0.52;
+        for (int i = 0; i < 3; i++) {
+          v += a * vnoise3(p);
+          p = p * 2.13 + vec3(11.3, -5.7, 17.1);
+          a *= 0.5;
+        }
+        return v;
+      }
+
+      // Sample equirectangular Milky Way sky + crisp procedural distant stars
+      // so gravitational lensing arcs stay visible in every direction of the sky.
+      vec3 sampleLensedSky(vec3 worldDir, float deflectBoost) {
+        vec3 d = normalize(worldDir);
+        float phi = atan(d.z, d.x);
+        float theta = acos(clamp(d.y, -1.0, 1.0));
+        vec2 uv = vec2(phi * 0.15915494 + 0.5, 1.0 - theta * 0.31830989);
+        vec3 sky = texture2D(uSkyMap, uv).rgb * (1.28 + deflectBoost * 0.65);
+
+        // Two layers of sharp micro-stars on the celestial sphere that stretch into Einstein arcs
+        vec3 c1 = floor(d * 68.0);
+        vec3 f1 = fract(d * 68.0) - 0.5;
+        float h1 = hash31(c1);
+        float s1 = smoothstep(0.955, 0.996, h1) * smoothstep(0.36, 0.05, length(f1));
+        vec3 c2 = floor(d * 130.0);
+        vec3 f2 = fract(d * 130.0) - 0.5;
+        float h2 = hash31(c2 + 41.7);
+        float s2 = smoothstep(0.968, 0.999, h2) * smoothstep(0.34, 0.04, length(f2));
+
+        vec3 starTint1 = mix(vec3(0.75, 0.86, 1.0), vec3(1.0, 0.91, 0.76), fract(h1 * 17.3));
+        vec3 starTint2 = mix(vec3(0.84, 0.92, 1.0), vec3(1.0, 0.84, 0.68), fract(h2 * 23.1));
+        float starBoost = 1.0 + deflectBoost * 1.45;
+        return sky + (starTint1 * s1 * 1.15 + starTint2 * s2 * 0.75) * starBoost;
+      }
+
+      // Evaluates Keplerian turbulent accretion plasma radiance & opacity at a disk sample point
+      vec4 evalDiskPlasma(vec3 p, vec3 rayDir, float radial) {
+        float t = clamp((radial - uDiskInner) / max(0.01, uDiskOuter - uDiskInner), 0.0, 1.0);
+        float ang = atan(p.z, p.x);
+
+        // Differential Keplerian shear: inner plasma whips around much faster than outer disk
+        float omega = uSpinSpeed / (0.34 + t * 1.35);
+        float spiral = ang + uTime * omega + log(max(0.15, radial)) * 5.8;
+
+        float n1 = diskFbm(vec3(cos(spiral) * 2.1, sin(spiral) * 2.1, t * 7.2 - uTime * 0.14));
+        float n2 = vnoise3(vec3(cos(spiral * 2.0) * 4.2, sin(spiral * 2.0) * 4.2, t * 15.0 + uTime * 0.08));
+        float rings = 0.56 + 0.44 * sin(t * 24.0 + n1 * 4.4);
+        float fil = clamp(0.28 + 0.56 * n1 + 0.32 * n2 * rings, 0.0, 1.32);
+
+        float innerEdge = smoothstep(0.0, 0.085, t);
+        float outerEdge = 1.0 - smoothstep(0.56, 1.0, t);
+        float iscoGlow = exp(-pow((t - 0.06) / 0.055, 2.0)) * 0.78;
+
+        // Relativistic Doppler beaming: plasma moving toward the ray source glows brighter & bluer
+        vec3 tang = normalize(vec3(-p.z, 0.0, p.x) + vec3(0.0001));
+        float vDotRay = dot(tang, -rayDir);
+        float doppler = clamp(1.0 + vDotRay * uDoppler * (1.0 - t * 0.52), 0.28, 2.15);
+
+        vec3 col = mix(uInnerColor, uMidColor, smoothstep(0.0, 0.32, t));
+        col = mix(col, uOuterColor, smoothstep(0.28, 0.90, t));
+        col = mix(col, uDopplerColor, clamp(vDotRay * uDoppler * 0.34, 0.0, 0.44));
+
+        float temp = mix(1.22, 0.36, pow(t, 0.65));
+        float density = (fil * temp + iscoGlow) * innerEdge * outerEdge;
+        float alpha = clamp(density * 0.62 * uDiskOpacity, 0.0, 0.92);
+        vec3 rad = col * density * doppler * uDiskBright;
+        return vec4(rad, alpha);
+      }
+
+      void main() {
+        float R = uBoundRatio;
+        vec3 ro = uCamLocal / uRsWorld;
+        vec3 rd = normalize(vLocalPos / uRsWorld - ro);
+        vec3 initialDir = rd;
+
+        // Ray-sphere entry/exit against outer lensing volume (safe inside & outside sphere)
+        float b = dot(ro, rd);
+        float c = dot(ro, ro) - R * R;
+        float disc = b * b - c;
+        if (disc <= 0.0) discard;
+        float sq = sqrt(disc);
+        float tNear = max(0.0, -b - sq);
+        float tFar = -b + sq;
+        if (tFar <= 0.001) discard;
+
+        vec3 p = ro + rd * tNear;
+        vec3 dir = rd;
+        float totalT = tNear;
+
+        vec3 accumColor = vec3(0.0);
+        float transmit = 1.0;
+        float minR = 1e6;
+        bool captured = false;
+
+        // Exact Schwarzschild geodesic acceleration + mild Kerr frame-dragging spin bias
+        const int MAX_STEPS = 72;
+        for (int i = 0; i < MAX_STEPS; i++) {
+          if (float(i) >= uSteps) break;
+          float r2 = dot(p, p);
+          float r = sqrt(r2);
+          minR = min(minR, r);
+
+          // Event horizon capture -> guaranteed pure #000000 shadow
+          if (r <= 1.0) {
+            captured = true;
+            break;
+          }
+          if (totalT > tFar + 2.0 && r > R) {
+            break;
+          }
+          if (transmit < 0.015) {
+            break;
+          }
+
+          // Adaptive step: tiny near the photon sphere (r ~ 1.5), wide in weak field
+          float ds = clamp(0.115 * (r - 0.86), 0.042, 0.72);
+          if (uDiskOpacity > 0.01) {
+            float diskDist = abs(p.y);
+            if (r > uDiskInner * 0.82 && r < uDiskOuter * 1.12 && diskDist < uDiskThick * 3.8) {
+              ds = min(ds, clamp(0.055 * r + diskDist * 0.25, 0.036, 0.26));
+            }
+          }
+
+          vec3 prevP = p;
+          vec3 L = cross(p, dir);
+          float h2 = dot(L, L);
+          // Schwarzschild null geodesic curvature term: -1.5 * h^2 * r / |r|^5
+          float invR5 = 1.0 / max(0.001, r2 * r2 * r);
+          vec3 accel = -1.5 * h2 * p * invR5;
+
+          // Kerr frame-dragging azimuthal twist along spin axis (Y) for D-shaped shadow asymmetry
+          vec3 spinTwist = cross(vec3(0.0, 1.0, 0.0), p) * (uSpin * 0.36 / max(0.5, r2 * r));
+          dir = normalize(dir + (accel + spinTwist) * ds);
+          p = prevP + dir * ds;
+          totalT += ds;
+
+          if (uDiskOpacity > 0.01) {
+            // 1) Crisp mid-plane crossing check eliminates banding from grazing angles
+            float radialNow = length(p.xz);
+            bool crossedPlane = (prevP.y * p.y <= 0.0);
+            if (crossedPlane) {
+              float frac = abs(prevP.y) / max(1e-4, abs(prevP.y - p.y));
+              vec3 hit = mix(prevP, p, frac);
+              float hr = length(hit.xz);
+              if (hr >= uDiskInner && hr <= uDiskOuter) {
+                vec4 dp = evalDiskPlasma(hit, dir, hr);
+                float a = clamp(dp.a * 1.08, 0.0, 0.94);
+                accumColor += dp.rgb * a * transmit * 1.35;
+                transmit *= (1.0 - a);
+              }
+            } else if (radialNow >= uDiskInner && radialNow <= uDiskOuter && abs(p.y) < uDiskThick * 2.2) {
+              // 2) Soft volumetric thickness glow above/below equatorial plane
+              float vFall = exp(-pow(abs(p.y) / max(0.04, uDiskThick), 2.0));
+              if (vFall > 0.03) {
+                vec4 dp = evalDiskPlasma(p, dir, radialNow);
+                float a = clamp(dp.a * vFall * ds * 1.15, 0.0, 0.55);
+                accumColor += dp.rgb * a * transmit * 0.92;
+                transmit *= (1.0 - a);
+              }
+            }
+          }
+        }
+
+        // Photon sphere critical ring (N=1 bent light tightly hugging shadow edge)
+        float ringGlow = 0.0;
+        if (!captured) {
+          ringGlow = exp(-pow((minR - 1.56) / 0.14, 2.0)) * uRingIntensity;
+          float outerEinstein = exp(-pow((minR - 1.92) / 0.42, 2.0)) * uRingIntensity * 0.28;
+          // Mild Kerr prograde brightness asymmetry on photon ring
+          float ringAsym = 0.82 + 0.28 * uSpin * normalize(vLocalPos).x;
+          accumColor += uRingColor * (ringGlow + outerEinstein) * ringAsym * transmit;
+        }
+
+        if (captured) {
+          // Pure #000000 event horizon core + any foreground disk plasma crossing IN FRONT of it
+          vec3 fgCol = min(accumColor, vec3(2.35));
+          gl_FragColor = vec4(fgCol, 1.0);
+          return;
+        }
+
+        // Live gravitational lensing of the Milky Way & background stars behind the black hole
+        float deflect = 1.0 - clamp(dot(initialDir, dir), -1.0, 1.0);
+        float lensZone = 1.0 - smoothstep(R * 0.48, R * 0.96, minR);
+        float lensMask = clamp(smoothstep(0.0025, 0.055, deflect) * uLensStrength * lensZone, 0.0, 1.0);
+
+        vec3 skyCol = vec3(0.0);
+        if (lensMask > 0.004) {
+          vec3 bentWorldDir = uLocalToWorld * dir;
+          skyCol = sampleLensedSky(bentWorldDir, clamp(deflect * 2.2, 0.0, 1.0));
+        }
+
+        vec3 composite = accumColor + skyCol * lensMask * transmit;
+        float diskCov = 1.0 - transmit;
+        float ringCov = clamp(ringGlow * 0.88, 0.0, 0.95);
+        float outAlpha = clamp(max(max(diskCov, ringCov), lensMask * 0.94), 0.0, 1.0);
+
+        // Smooth fade to zero right before bounding sphere rim so zero hard circular edge appears
+        float rimGuard = 1.0 - smoothstep(R * 0.82, R * 0.995, minR);
+        outAlpha *= rimGuard;
+        if (outAlpha < 0.004) discard;
+
+        vec3 finalRgb = min(composite, vec3(2.4));
+        gl_FragColor = vec4(finalRgb, outAlpha);
+      }
+    `,
+    transparent: true,
+    depthWrite: false,
+    depthTest: true,
+    blending: THREE.NormalBlending,
+    side: THREE.BackSide,
+  });
+}

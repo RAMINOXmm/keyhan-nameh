@@ -132,7 +132,7 @@ export class ErrorBoundary extends Component<ErrorBoundaryProps, ErrorBoundarySt
             )}
           </div>
           <div style={{ marginTop: '12px', fontSize: '10px', color: '#7f8ca3' }} dir="ltr">
-            Build v2.2 • Keyhan-Nameh
+            Build v2.3 • Keyhan-Nameh
           </div>
         </div>
       </div>

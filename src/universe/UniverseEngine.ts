@@ -524,6 +524,7 @@ export class UniverseEngine {
   private isPaused = false;
   private speed = 1;
   private showLabels = true;
+  private bloomEnabled = true;
   private tourOrbitEnabled = false;
   private tourTrailLine: THREE.Line | null = null;
   private tourTrailGeo: THREE.BufferGeometry | null = null;
@@ -1404,6 +1405,12 @@ export class UniverseEngine {
     this.emitSnapshot(true);
   }
 
+  public setBloomEnabled(enabled: boolean): void {
+    this.bloomEnabled = enabled;
+    this.composer?.setBloomEnabled(enabled);
+    this.emitSnapshot(true);
+  }
+
   public setQualityMode(mode: 'auto' | 'high' | 'ultra'): void {
     if (this.disposed || !this.renderer) return;
     const qTier = getTextureQualityTier();
@@ -1453,6 +1460,7 @@ export class UniverseEngine {
       isPaused: this.isPaused,
       speed: this.speed,
       showLabels: this.showLabels,
+      bloomEnabled: this.bloomEnabled,
     };
   }
 
@@ -2213,7 +2221,7 @@ export class UniverseEngine {
     const now = performance.now();
     if (!force && now - this.lastSnapshotEmitMs < SNAPSHOT_THROTTLE_MS) return;
     const snap = this.getSnapshot();
-    const sig = `${snap.activeObjectId ?? ''}|${snap.activeTier}|${Math.round(snap.zoomLevel * 2)}|${snap.distanceLabel}|${snap.isPaused ? 1 : 0}|${snap.speed}|${snap.showLabels ? 1 : 0}`;
+    const sig = `${snap.activeObjectId ?? ''}|${snap.activeTier}|${Math.round(snap.zoomLevel * 2)}|${snap.distanceLabel}|${snap.isPaused ? 1 : 0}|${snap.speed}|${snap.showLabels ? 1 : 0}|${snap.bloomEnabled ? 1 : 0}`;
     if (!force && sig === this.lastSnapshotSig) return;
     this.lastSnapshotSig = sig;
     this.lastSnapshotEmitMs = now;

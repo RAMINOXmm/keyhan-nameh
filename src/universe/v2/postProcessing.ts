@@ -89,6 +89,16 @@ export class ObservatoryComposer {
     }
   }
 
+  public setBloomEnabled(enabled: boolean): void {
+    if (this.bloomPass) {
+      this.bloomPass.enabled = enabled;
+    }
+  }
+
+  public isBloomEnabled(): boolean {
+    return this.bloomPass ? this.bloomPass.enabled : false;
+  }
+
   public setSize(width: number, height: number): void {
     if (!this.composer || this.disposed) return;
     const safeW = Math.max(1, width);
