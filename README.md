@@ -1,11 +1,11 @@
-# کیهان‌نامه ۳.۰ (Keyhan-Nameh v3.0)
+# کیهان‌نامه ۳.۱ (Keyhan-Nameh v3.1)
 
 دایره‌المعارف جامع و تعاملی اخترفیزیک فارسی با **۶۴ جرم کلیدی کیهان**، آرشیو منتخب فراسیاره‌های ناسا، مقایسه مقیاس واقعی و **جهان سه‌بعدی تعاملی (Three.js)** با پشتیبانی ۱۰۰٪ آفلاین.
 
 ## دانلود و اجرای آفلاین روی گوشی اندروید (بدون نیاز به اینترنت یا سایت)
 
 1. به بخش **[Releases](https://github.com/RAMINOXmm/keyhan-nameh/releases/latest)** در همین مخزن بروید.
-2. فایل **`keyhan_nameh_v3.0.html`** را دانلود کنید.
+2. فایل **`keyhan_nameh_v3.1.html`** را دانلود کنید.
 3. از بخش **دانلودها (Downloads)** گوشی، فایل را با **Google Chrome** باز کنید.
    - تمام ۶۴ تصویر، فونت فارسی `Vazirmatn`، ۱۶ عکس واقعی رصدخانه‌ای و بافت‌های سه‌بعدی داخل همین فایل گنجانده شده‌اند.
 
@@ -40,7 +40,7 @@ npm install
 npm run dev              # اجرای محیط توسعه
 npm run lint             # بررسی کیفیت کد با oxlint
 npm run build            # بیلد چندفایلی PWA در dist/
-npm run build:standalone # تولید فایل کامل آفلاین dist-standalone/keyhan_nameh_v3.0.html
+npm run build:standalone # تولید فایل کامل آفلاین dist-standalone/keyhan_nameh_v3.1.html
 npm run qa               # اجرای ۲۸ گیت خودکار تست کیفیت و VRAM
 ```
 

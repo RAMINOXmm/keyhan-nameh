@@ -31,7 +31,7 @@ function buildStandardManifestJson(): string {
   files.sort((a, b) => a.path.localeCompare(b.path));
   const totalBytes = files.reduce((sum, f) => sum + f.size, 0);
   return JSON.stringify({
-    version: 'v3.0',
+    version: 'v3.1',
     tier: 'standard',
     count: files.length,
     totalBytes,
@@ -77,7 +77,7 @@ export default defineConfig({
   plugins: [react(), pwaHeadPlugin()],
   define: {
     __IS_SINGLEFILE__: JSON.stringify(isSingleFile),
-    __APP_VERSION__: JSON.stringify('v3.0'),
+    __APP_VERSION__: JSON.stringify('v3.1'),
   },
   resolve: {
     alias: {

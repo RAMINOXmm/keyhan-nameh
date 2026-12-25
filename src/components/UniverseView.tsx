@@ -13,6 +13,8 @@ import {
   Gauge,
   Globe,
   List,
+  Maximize2,
+  Minimize2,
   Pause,
   Play,
   RotateCcw,
@@ -254,6 +256,10 @@ export function UniverseView({
   const [qualityMode, setQualityMode] = useState<QualityMode>('auto');
   const [soundEnabled, setSoundEnabled] = useState<boolean>(getStoredSoundEnabled);
   const [showFps, setShowFps] = useState<boolean>(getStoredShowFps);
+  const [isFullscreen, setIsFullscreen] = useState<boolean>(false);
+  const [fsNotice, setFsNotice] = useState<string | null>(null);
+  const [viewportH, setViewportH] = useState<number | null>(null);
+  const fsNoticeTimerRef = useRef<number | null>(null);
   const lastTapRef = useRef<{ t: number; x: number; y: number }>({ t: 0, x: 0, y: 0 });
   const [tourMenuOpen, setTourMenuOpen] = useState(false);
   const [tourRouteId, setTourRouteId] = useState<string | null>(null);
@@ -309,6 +315,35 @@ export function UniverseView({
     return () => {
       window.removeEventListener('kn-prefs-change', syncPrefs);
       cosmicAudio.dispose();
+    };
+  }, []);
+
+  // Track real visible viewport height & fullscreen state (prevents Android 3-button nav clipping)
+  useEffect(() => {
+    const updateViewport = () => {
+      const vv = window.visualViewport;
+      const h = Math.round(vv?.height ?? window.innerHeight);
+      if (h > 100) setViewportH(h);
+    };
+    const updateFs = () => {
+      const doc = document as Document & { webkitFullscreenElement?: Element | null };
+      setIsFullscreen(Boolean(document.fullscreenElement || doc.webkitFullscreenElement));
+      window.setTimeout(updateViewport, 80);
+    };
+    updateViewport();
+    updateFs();
+    window.addEventListener('resize', updateViewport);
+    window.addEventListener('orientationchange', updateViewport);
+    window.visualViewport?.addEventListener('resize', updateViewport);
+    document.addEventListener('fullscreenchange', updateFs);
+    document.addEventListener('webkitfullscreenchange', updateFs);
+    return () => {
+      window.removeEventListener('resize', updateViewport);
+      window.removeEventListener('orientationchange', updateViewport);
+      window.visualViewport?.removeEventListener('resize', updateViewport);
+      document.removeEventListener('fullscreenchange', updateFs);
+      document.removeEventListener('webkitfullscreenchange', updateFs);
+      if (fsNoticeTimerRef.current !== null) window.clearTimeout(fsNoticeTimerRef.current);
     };
   }, []);
 
@@ -596,6 +631,40 @@ export function UniverseView({
     }
     triggerHaptic(8);
   }, [soundEnabled]);
+
+  const handleToggleFullscreen = useCallback(async () => {
+    triggerHaptic(8);
+    const doc = document as Document & {
+      webkitFullscreenElement?: Element | null;
+      webkitExitFullscreen?: () => Promise<void> | void;
+    };
+    const root = document.documentElement as HTMLElement & {
+      webkitRequestFullscreen?: (opts?: FullscreenOptions) => Promise<void> | void;
+    };
+    try {
+      if (document.fullscreenElement || doc.webkitFullscreenElement) {
+        if (typeof document.exitFullscreen === 'function') {
+          await document.exitFullscreen();
+        } else if (typeof doc.webkitExitFullscreen === 'function') {
+          await doc.webkitExitFullscreen();
+        }
+        return;
+      }
+      if (typeof root.requestFullscreen === 'function') {
+        await root.requestFullscreen({ navigationUI: 'hide' });
+        return;
+      }
+      if (typeof root.webkitRequestFullscreen === 'function') {
+        await root.webkitRequestFullscreen({ navigationUI: 'hide' });
+        return;
+      }
+      throw new Error('fullscreen unavailable');
+    } catch {
+      setFsNotice('این نمایشگر اجازه تمام‌صفحه نمی‌دهد؛ برای تمام‌صفحه کامل فایل را در Google Chrome باز کنید.');
+      if (fsNoticeTimerRef.current !== null) window.clearTimeout(fsNoticeTimerRef.current);
+      fsNoticeTimerRef.current = window.setTimeout(() => setFsNotice(null), 4600);
+    }
+  }, []);
 
   const handleCanvasPointerUp = useCallback((e: ReactPointerEvent<HTMLDivElement>) => {
     if (e.button !== 0 && e.pointerType === 'mouse') return;
@@ -905,10 +974,16 @@ export function UniverseView({
     '--uv-accent': uvAccent,
     '--uv-accent-soft': hexWithAlpha(uvAccent, 0.14),
     '--uv-accent-border': hexWithAlpha(uvAccent, 0.48),
+    ...(viewportH ? { '--uv-vh': `${viewportH}px` } : {}),
   } as CSSProperties;
 
   return (
-    <div className="uv-root" style={uvRootStyle} role="region" aria-label="کاوشگر سه‌بعدی کیهان">
+    <div
+      className={`uv-root ${isFullscreen ? 'is-fullscreen' : ''}`}
+      style={uvRootStyle}
+      role="region"
+      aria-label="کاوشگر سه‌بعدی کیهان"
+    >
       {/* Three.js WebGL canvas host */}
       <div
         ref={hostRef}
@@ -922,6 +997,12 @@ export function UniverseView({
       {showFps && !contextError && !isInitializing && (
         <div className="uv-fps-pill mono-readout" aria-live="off">
           {snapshot.fps} FPS
+        </div>
+      )}
+
+      {fsNotice && (
+        <div className="uv-fs-toast" role="status" aria-live="polite">
+          {fsNotice}
         </div>
       )}
 
@@ -948,7 +1029,7 @@ export function UniverseView({
               بازگشت به کیهان‌نامه
             </button>
             <div className="mono-readout" style={{ fontSize: '10px', color: 'var(--text-muted)', opacity: 0.72 }}>
-              BUILD v3.0 // KEYHAN-NAMEH
+              BUILD v3.1 // KEYHAN-NAMEH
             </div>
           </div>
         </div>
@@ -1060,6 +1141,15 @@ export function UniverseView({
                   aria-label={snapshot.bloomEnabled ? 'خاموش کردن Bloom' : 'روشن کردن Bloom'}
                 >
                   <SunMedium size={13} />
+                </button>
+                <button
+                  type="button"
+                  className={`uv-icon-btn ${isFullscreen ? 'active' : ''}`}
+                  onClick={() => void handleToggleFullscreen()}
+                  title={isFullscreen ? 'خروج از تمام‌صفحه' : 'تمام‌صفحه'}
+                  aria-label={isFullscreen ? 'خروج از تمام‌صفحه' : 'تمام‌صفحه'}
+                >
+                  {isFullscreen ? <Minimize2 size={13} /> : <Maximize2 size={13} />}
                 </button>
                 <button
                   type="button"
@@ -1204,6 +1294,15 @@ export function UniverseView({
               </button>
               <button
                 type="button"
+                className={`uv-icon-btn ${isFullscreen ? 'active' : ''}`}
+                onClick={() => void handleToggleFullscreen()}
+                title={isFullscreen ? 'خروج از تمام‌صفحه' : 'تمام‌صفحه'}
+                aria-label={isFullscreen ? 'خروج از تمام‌صفحه' : 'تمام‌صفحه'}
+              >
+                {isFullscreen ? <Minimize2 size={14} /> : <Maximize2 size={14} />}
+              </button>
+              <button
+                type="button"
                 className={`uv-icon-btn ${qualityMode !== 'auto' ? 'active' : ''}`}
                 onClick={handleCycleQuality}
                 title={`کیفیت گرافیک: ${activeQualityLabel}`}
@@ -1230,6 +1329,8 @@ export function UniverseView({
         </header>
       )}
 
+      {/* Unified bottom flex stack on mobile (display: contents on desktop) so cards & zoom never overlap */}
+      <div className="uv-bottom-stack">
       {/* Subtle first-load gesture hint */}
       {!uiHidden && !contextError && (
         <div
@@ -1443,6 +1544,7 @@ export function UniverseView({
           )}
         </aside>
       )}
+      </div>
 
       {/* Searchable 64-Object Destination Drawer */}
       {!uiHidden && drawerOpen && !contextError && (

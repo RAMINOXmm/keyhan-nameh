@@ -10,8 +10,8 @@
   width: 100%;
   height: 100%;
   min-height: 100vh;
-  height: 100vh;
-  height: 100dvh;
+  height: var(--uv-vh, 100dvh);
+  --uv-safe-bottom: max(env(safe-area-inset-bottom, 0px), 56px);
   overflow: hidden;
   background-color: #04070e;
   background: radial-gradient(circle at 50% 45%, #070d18 0%, #02040a 72%);
@@ -22,6 +22,77 @@
   -webkit-user-select: none;
   touch-action: none;
   font-family: var(--font-sans);
+}
+
+.uv-root.is-fullscreen {
+  --uv-safe-bottom: calc(8px + env(safe-area-inset-bottom, 0px));
+}
+
+.uv-fs-toast {
+  position: fixed;
+  top: calc(98px + env(safe-area-inset-top, 0px));
+  left: 50%;
+  transform: translateX(-50%);
+  z-index: 90;
+  max-width: min(92vw, 380px);
+  padding: 9px 14px;
+  border-radius: 4px;
+  border: 1px solid rgba(217, 164, 91, 0.45);
+  background: rgba(12, 14, 22, 0.94);
+  backdrop-filter: blur(10px);
+  color: #f5f0e6;
+  font-size: 12px;
+  line-height: 1.55;
+  text-align: center;
+  box-shadow: 0 12px 32px rgba(0, 0, 0, 0.6);
+  pointer-events: none;
+}
+
+.uv-bottom-stack {
+  display: contents;
+}
+
+@media (max-width: 899px) {
+  .uv-bottom-stack {
+    position: fixed;
+    inset-inline: 10px;
+    bottom: var(--uv-safe-bottom);
+    z-index: 12;
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+    pointer-events: none;
+    transition: bottom 0.22s ease;
+  }
+
+  .uv-bottom-stack .uv-hint {
+    order: 1;
+    position: relative !important;
+    bottom: auto !important;
+    left: auto !important;
+    transform: none !important;
+    align-self: center;
+    max-width: 100%;
+    pointer-events: none;
+  }
+
+  .uv-bottom-stack .uv-info-card {
+    order: 2;
+    position: relative !important;
+    bottom: auto !important;
+    inset-inline: auto !important;
+    width: 100% !important;
+    pointer-events: auto;
+  }
+
+  .uv-bottom-stack .uv-scale-dock {
+    order: 3;
+    position: relative !important;
+    bottom: auto !important;
+    inset-inline: auto !important;
+    width: 100% !important;
+    pointer-events: auto;
+  }
 }
 
 .uv-canvas-host {
@@ -173,12 +244,14 @@
 
 @media (max-width: 899px) {
   .uv-topbar-actions {
-    max-width: calc(100vw - 68px);
+    max-width: calc(100vw - 64px);
     overflow-x: auto;
     scrollbar-width: none;
     -webkit-overflow-scrolling: touch;
     gap: 2px;
-    padding: 3px;
+    padding: 3px 4px;
+    -webkit-mask-image: linear-gradient(to right, transparent 0, #000 10px, #000 100%);
+    mask-image: linear-gradient(to right, transparent 0, #000 10px, #000 100%);
   }
 
   .uv-topbar-actions::-webkit-scrollbar {
@@ -187,6 +260,12 @@
 
   .uv-topbar-actions > * {
     flex-shrink: 0;
+  }
+
+  .uv-topbar-actions .uv-icon-btn {
+    min-width: 28px;
+    height: 28px;
+    padding-inline: 5px;
   }
 }
 
@@ -247,7 +326,16 @@
   pointer-events: auto;
   align-self: flex-start;
   max-width: 100%;
+  min-width: 0;
   overflow: hidden;
+  white-space: nowrap;
+}
+
+.uv-tier-obj,
+.uv-tier-dist {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 
 @media (min-width: 900px) {
@@ -775,6 +863,24 @@
   flex-wrap: nowrap;
 }
 
+@media (max-width: 639px) {
+  .uv-info-card.is-collapsed .uv-info-title-line {
+    flex-direction: column;
+    align-items: flex-start;
+    gap: 0;
+  }
+
+  .uv-info-card.is-collapsed .uv-info-name {
+    max-width: 100%;
+    font-size: 13px;
+  }
+
+  .uv-info-card.is-collapsed .uv-info-en {
+    max-width: 100%;
+    font-size: 10px;
+  }
+}
+
 .uv-info-name {
   font-size: 14.5px;
   font-weight: 800;
@@ -1019,7 +1125,7 @@
   border-bottom: none;
   display: flex;
   flex-direction: column;
-  padding-bottom: env(safe-area-inset-bottom);
+  padding-bottom: var(--uv-safe-bottom, env(safe-area-inset-bottom, 0px));
   pointer-events: auto;
   animation: uv-sheet-up 0.26s cubic-bezier(0.22, 1, 0.36, 1);
 }
@@ -1474,7 +1580,7 @@
   max-height: min(78vh, 620px);
   overflow-y: auto;
   border-radius: 22px 22px 0 0;
-  padding: 10px 14px calc(18px + env(safe-area-inset-bottom));
+  padding: 10px 14px calc(18px + var(--uv-safe-bottom, env(safe-area-inset-bottom, 0px)));
   background: rgba(8, 12, 22, 0.94);
   backdrop-filter: blur(18px);
   -webkit-backdrop-filter: blur(18px);
@@ -1666,7 +1772,7 @@
   position: absolute;
   left: 50%;
   transform: translateX(-50%);
-  bottom: calc(102px + env(safe-area-inset-bottom));
+  bottom: calc(102px + var(--uv-safe-bottom, env(safe-area-inset-bottom)));
   z-index: 18;
   width: min(calc(100vw - 16px), 430px);
   border-radius: 16px;
