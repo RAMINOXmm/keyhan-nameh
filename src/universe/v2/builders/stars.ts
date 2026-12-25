@@ -17,6 +17,7 @@ import {
   mulberry32,
   trackGeo,
   trackMat,
+  trackTex,
   type NodeVisual,
 } from './types';
 
@@ -32,7 +33,7 @@ export function buildStarOrRemnantVisual(node: UniverseNode, maxAnisotropy: numb
   if (node.id === 'sun') {
     const sunMat = trackMat(
       bag,
-      createSolarPhotosphereMaterial(new THREE.Texture())
+      createSolarPhotosphereMaterial(trackTex(bag, new THREE.Texture()))
     );
     bindTextureToMaterial(bag.assetKeys, 'sun', maxAnisotropy, (tex) => {
       sunMat.uniforms.uMap.value = tex;
@@ -296,7 +297,7 @@ export function buildStarOrRemnantVisual(node: UniverseNode, maxAnisotropy: numb
     if (isR136) {
       const tarMat = trackMat(
         bag,
-        createDeepSpacePhotoMaterial(new THREE.Texture(), {
+        createDeepSpacePhotoMaterial(trackTex(bag, new THREE.Texture()), {
           brightness: 1.0,
           edgeStart: 0.48,
           edgeEnd: 0.96,

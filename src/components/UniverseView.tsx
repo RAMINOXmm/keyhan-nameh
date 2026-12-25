@@ -948,7 +948,7 @@ export function UniverseView({
               بازگشت به کیهان‌نامه
             </button>
             <div className="mono-readout" style={{ fontSize: '10px', color: 'var(--text-muted)', opacity: 0.72 }}>
-              BUILD v2.7 // MOBILE UX &amp; SOUNDSCAPE
+              BUILD v2.8 // PRODUCTION QA
             </div>
           </div>
         </div>

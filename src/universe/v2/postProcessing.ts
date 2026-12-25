@@ -132,6 +132,14 @@ export class ObservatoryComposer {
     if (this.disposed) return;
     this.disposed = true;
     this.enabled = false;
+    if (this.bloomPass) {
+      try {
+        this.bloomPass.dispose();
+      } catch {
+        // ignore dispose errors on lost context
+      }
+      this.bloomPass = null;
+    }
     if (this.composer) {
       try {
         this.composer.renderTarget1?.dispose();
@@ -142,6 +150,5 @@ export class ObservatoryComposer {
       }
       this.composer = null;
     }
-    this.bloomPass = null;
   }
 }

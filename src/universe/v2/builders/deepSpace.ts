@@ -11,6 +11,7 @@ import {
   mulberry32,
   trackGeo,
   trackMat,
+  trackTex,
   type NodeVisual,
 } from './types';
 
@@ -255,7 +256,7 @@ export function buildDeepSpaceVisual(node: UniverseNode, maxAnisotropy: number):
     for (let si = 0; si < sliceOffsets.length; si++) {
       const sMat = trackMat(
         bag,
-        createDeepSpacePhotoMaterial(new THREE.Texture(), {
+        createDeepSpacePhotoMaterial(trackTex(bag, new THREE.Texture()), {
           brightness: spec.brightness * sliceBrightness[si],
           edgeStart: si === 1 || si === 2 ? spec.edgeStart : 0.32,
           edgeEnd: spec.edgeEnd,
@@ -404,7 +405,7 @@ export function buildDeepSpaceVisual(node: UniverseNode, maxAnisotropy: number):
     const frontGeo = trackGeo(bag, new THREE.PlaneGeometry(baseW, baseH, segs, segs));
     const frontMat = trackMat(
       bag,
-      createDepthNebulaMaterial(new THREE.Texture(), {
+      createDepthNebulaMaterial(trackTex(bag, new THREE.Texture()), {
         brightness: spec.brightness,
         edgeStart: spec.edgeStart,
         edgeEnd: spec.edgeEnd,
@@ -422,7 +423,7 @@ export function buildDeepSpaceVisual(node: UniverseNode, maxAnisotropy: number):
     const backGeo = trackGeo(bag, new THREE.PlaneGeometry(baseW * 1.06, baseH * 1.06, Math.round(segs * 0.7), Math.round(segs * 0.7)));
     const backMat = trackMat(
       bag,
-      createDepthNebulaMaterial(new THREE.Texture(), {
+      createDepthNebulaMaterial(trackTex(bag, new THREE.Texture()), {
         brightness: spec.brightness * 0.62,
         edgeStart: spec.edgeStart * 0.8,
         edgeEnd: spec.edgeEnd,
@@ -441,7 +442,7 @@ export function buildDeepSpaceVisual(node: UniverseNode, maxAnisotropy: number):
     const crossGeo = trackGeo(bag, new THREE.PlaneGeometry(baseW * 0.92, baseH * 0.94, Math.round(segs * 0.6), Math.round(segs * 0.6)));
     const crossMat = trackMat(
       bag,
-      createDepthNebulaMaterial(new THREE.Texture(), {
+      createDepthNebulaMaterial(trackTex(bag, new THREE.Texture()), {
         brightness: spec.brightness * 0.7,
         edgeStart: 0.38,
         edgeEnd: 0.95,

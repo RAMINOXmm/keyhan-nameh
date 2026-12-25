@@ -11,11 +11,12 @@ export interface NodeVisual {
 export interface DisposableBag {
   geometries: THREE.BufferGeometry[];
   materials: THREE.Material[];
+  textures: THREE.Texture[];
   assetKeys: V2AssetKey[];
 }
 
 export function createBag(): DisposableBag {
-  return { geometries: [], materials: [], assetKeys: [] };
+  return { geometries: [], materials: [], textures: [], assetKeys: [] };
 }
 
 export function trackGeo<T extends THREE.BufferGeometry>(bag: DisposableBag, geo: T): T {
@@ -28,12 +29,19 @@ export function trackMat<T extends THREE.Material>(bag: DisposableBag, mat: T): 
   return mat;
 }
 
+export function trackTex<T extends THREE.Texture>(bag: DisposableBag, tex: T): T {
+  bag.textures.push(tex);
+  return tex;
+}
+
 export function disposeBag(bag: DisposableBag): void {
   for (let i = 0; i < bag.geometries.length; i++) bag.geometries[i].dispose();
   for (let i = 0; i < bag.materials.length; i++) bag.materials[i].dispose();
+  for (let i = 0; i < bag.textures.length; i++) bag.textures[i].dispose();
   for (let i = 0; i < bag.assetKeys.length; i++) releaseV2Texture(bag.assetKeys[i]);
   bag.geometries.length = 0;
   bag.materials.length = 0;
+  bag.textures.length = 0;
   bag.assetKeys.length = 0;
 }
 

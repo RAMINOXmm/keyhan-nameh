@@ -18,6 +18,7 @@ import {
   hashString,
   trackGeo,
   trackMat,
+  trackTex,
   type NodeVisual,
 } from './types';
 
@@ -115,7 +116,7 @@ export function buildPlanetVisual(node: UniverseNode, maxAnisotropy: number): No
     tilt.add(earthMesh);
 
     // Night-side city lights masked strictly to hemisphere away from Sun
-    const nightMat = trackMat(bag, createEarthNightMaterial(new THREE.Texture()));
+    const nightMat = trackMat(bag, createEarthNightMaterial(trackTex(bag, new THREE.Texture())));
     bindTextureToMaterial(bag.assetKeys, 'earth_night', maxAnisotropy, (tex) => {
       nightMat.uniforms.uNightMap.value = tex;
     });
@@ -265,7 +266,7 @@ export function buildPlanetVisual(node: UniverseNode, maxAnisotropy: number): No
     const innerR = r * 1.24;
     const outerR = r * 2.38;
     const ringGeo = trackGeo(bag, new THREE.RingGeometry(innerR, outerR, isMobileDevice() ? 96 : 160, 1));
-    const ringMat = trackMat(bag, createSaturnRingMaterial(new THREE.Texture(), innerR, outerR, r));
+    const ringMat = trackMat(bag, createSaturnRingMaterial(trackTex(bag, new THREE.Texture()), innerR, outerR, r));
     bindTextureToMaterial(bag.assetKeys, 'saturn_ring', maxAnisotropy, (tex) => {
       ringMat.uniforms.uRingMap.value = tex;
     });
